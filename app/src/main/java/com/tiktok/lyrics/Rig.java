@@ -27,6 +27,13 @@ final class Rig {
     private float bump; // the camera's gentler share of the kick
     String caption; // the feeling's own line, outside the chorus
     private long last;
+    private boolean cut;
+
+    /** The next frame goes straight to its framing: the page under the camera has been replaced. */
+    void cut() {
+        cut = true;
+        for (int i = 6; i < 12; i++) pos[i] = vel[i] = soft[i] = 0; // the last song's feeling
+    }
 
     /** Critically damped spring, sub-stepped. */
     private void spring(int i, float goal, float stiffness, float dt) {
@@ -104,12 +111,21 @@ final class Rig {
             pos[1] = soft[1] = goal[1];
             vel[0] = vel[1] = 0;
         }
-        spring(0, goal[0] + dx, 16, dt); // not softened: it has to keep up with the typing
-        glide(1, goal[1] + dy, 20, dt);
-        glide(2, zoom, 9, dt);
-        glide(3, (turn + droll) * (1 - 0.7f * rest), 6, dt);
-        glide(4, side + dyaw + 1.8f * column, 5, dt); // the page turns a little as the column advances
-        glide(5, tilt + dpitch, 5, dt);
+        float[] goals = {goal[0] + dx, goal[1] + dy, zoom, (turn + droll) * (1 - 0.7f * rest),
+                side + dyaw + 1.8f * column, tilt + dpitch};
+        if (cut) {
+            cut = false;
+            for (int i = 0; i < 6; i++) {
+                pos[i] = soft[i] = goals[i];
+                vel[i] = 0;
+            }
+        }
+        spring(0, goals[0], 16, dt); // not softened: it has to keep up with the typing
+        glide(1, goals[1], 20, dt);
+        glide(2, goals[2], 9, dt);
+        glide(3, goals[3], 6, dt);
+        glide(4, goals[4], 5, dt); // the page turns a little as the column advances
+        glide(5, goals[5], 5, dt);
         energy += ((l.mood == 1 ? 1 : 0) - energy) * Math.min(1, dt * 2);
         bridge += ((l.mood == 2 ? 1 : 0) - bridge) * Math.min(1, dt * 3);
         // never fully still: a slow float that widens while the song takes a break

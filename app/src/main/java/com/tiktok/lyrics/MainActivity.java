@@ -44,6 +44,8 @@ public class MainActivity extends Activity {
     private Song onScreen;          // the followed song; null once a result is picked by hand
     private String found = "";      // LRCLIB's answer for it, or the placeholder meanwhile
     private int foundLevel;         // how good that answer is, -1 while there is none
+    private float foundSeconds;     // running time of the recording it was made for, 0 if unknown
+    private boolean stale;          // it was found under the name the song had before
     private final TreeMap<Float, String> heard = new TreeMap<Float, String>(); // title lines by position
     private String lastLine = "";
     private final Handler ui = new Handler();
@@ -788,6 +790,7 @@ public class MainActivity extends Activity {
         if (!players.start()) return false;
         view.release();
         view.loads++;
+        view.unhold(); // a file that was still loading won't arrive now
         view.pausedAt = -1;
         guard.stop(); // the followed player needs the sound
         follow = true;
@@ -812,7 +815,8 @@ public class MainActivity extends Activity {
         remote = now.controller;
         view.state = now.state;
         for (LyricStore.Ask next : now.next) store.prefetch(next);
-        if (!now.app.equals(app)) {
+        boolean switched = !now.app.equals(app);
+        if (switched) {
             app = now.app;
             aheadSaid = false;
             toast("Following " + label(app));
@@ -828,7 +832,7 @@ public class MainActivity extends Activity {
         if (!key.equals(track) || song.seconds > 0 && Math.abs(song.seconds - trackSeconds) > 2) {
             track = key;
             trackSeconds = song.seconds;
-            show(song);
+            show(song, !switched && view.now() > Leftover.NEAR / 1000f);
         }
         if (now.line != null) hear(now.line);
         if (editor != null && !tapping.equals(songName())) {
@@ -870,8 +874,18 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void show(final LyricStore.Ask ask) {
-        if (current == null || !current.key.equals(ask.key)) { // another song, not a retry of this one
+    private void show(final LyricStore.Ask ask, boolean underWay) {
+        // looked up again: a retry, or the running time turned up after the title
+        boolean again = current != null && current.key.equals(ask.key);
+        if (again && onScreen == null) { // a result picked by hand stays
+            current = ask;
+            return;
+        }
+        // a new name well into a song as long as the last: the words stay while it is looked up
+        final boolean behind = !again && underWay && onScreen != null && foundLevel >= 2
+                && Match.sameEdit(current.seconds, ask.seconds);
+        stale = behind ? foundLevel != MINE : again && stale;
+        if (!again) {
             heard.clear();
             lastLine = "";
         }
@@ -885,27 +899,44 @@ public class MainActivity extends Activity {
         if (own != null) { // imported or tapped out: no need to ask anyone
             found = own;
             foundLevel = MINE;
+            foundSeconds = 0;
+            stale = false;
             draw();
             return;
         }
-        found = "[00:00.50]searching lrclib";
-        foundLevel = -1;
-        draw();
+        // the same song keeps what it shows until there is something better (but not forgotten lyrics)
+        if (!behind && (!again || foundLevel == MINE)) {
+            found = Lrc.SEARCHING;
+            foundLevel = -1;
+            foundSeconds = 0;
+        }
+        if (!behind && !stale) draw(); // a retry behind old words doesn't redraw them either
         store.get(ask, new LyricStore.Listener() {
             public void lyrics(Lrclib.Hit hit, boolean done, boolean failed) {
                 if (mine != lookup || !follow) return;
                 if (hit != null) {
-                    // early answers only move up a level; the final one is authoritative
-                    if (!done && hit.level <= foundLevel || hit.lyrics.equals(found)) return;
+                    if (stale) { // words found under the last name: only timed ones replace them
+                        if (hit.level < 2) return;
+                    } else {
+                        // timed words on screen stay for this play; anything better is saved for the next
+                        if (foundLevel >= 2 && Match.sameEdit(foundSeconds, current.seconds)) return;
+                        // early answers only move up a level; the final one is authoritative
+                        if (!done && hit.level <= foundLevel) return;
+                    }
+                    stale = false;
+                    boolean shown = hit.lyrics.equals(found);
                     foundLevel = hit.level;
                     found = hit.lyrics;
+                    foundSeconds = hit.seconds;
+                    if (shown) return;
                 } else if (!done) {
                     return;
                 } else {
-                    found = failed ? "[00:00.50]lrclib unreachable, trying again soon" : "";
                     if (failed) ui.postDelayed(new Runnable() {
                         public void run() { if (mine == lookup) track = ""; }
                     }, 15000);
+                    if (foundLevel > 0) return; // lyrics already on screen aren't taken away
+                    found = failed ? "[00:00.50]lrclib unreachable, trying again soon" : "";
                 }
                 draw();
             }

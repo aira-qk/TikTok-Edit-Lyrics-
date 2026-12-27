@@ -30,6 +30,7 @@ public class LyricView extends View {
         float start = -1, end, popA, popB;
         float sa, sb; // the whole statement is being typed between these
         float quiet;  // when the voice is done with this statement
+        float bright = -1, focus; // brightness and blur on screen now, gliding to what they should be
         int from, to; // where the lyric sits in text
         String[] pop;
         int count(float t) {
@@ -47,6 +48,19 @@ public class LyricView extends View {
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG);
     private final TextCache cache;
     private Shader vignette;
+    // seconds the drawn time runs ahead: a frame is seen a moment after it is drawn
+    private static final float LEAD = 0.03f, TURN_MS = 600;
+    private static final float[] BLUR = {0, 1.6f, 3}; // by how long ago a row was sung
+    private final SongClock clock = new SongClock();
+    private float held = -1;  // where the old page stands still while the next file loads
+    private long heldAt;
+    private Bitmap ghost;     // the last picture of a replaced page, dissolving over the new one
+    private long ghostFrom;   // when it began to dissolve, 0 until a frame has shown it
+    private final Paint veil = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final RectF whole = new RectF();
+    private String pageName = "", pageLyrics = "";
+    private boolean pageLive, painted, unfelt = true;
+    private float drawn;      // the song time of the last frame
     private final Matrix page = new Matrix(); // the camera's view of the plane the code lies on
     boolean hud; // frame rate meter
     boolean clean; // effects off: pure black without particles or flashes; bloom, scanlines and colours stay
@@ -69,7 +83,6 @@ public class LyricView extends View {
     private float band; // the current-row highlight, gliding after the row
     Gear gear; // shows the progress as a ring
     private int feeling;
-    private Line feltFor;
     private String feltGenre;
     MediaPlayer.OnCompletionListener done;
     int loads;
@@ -136,6 +149,7 @@ public class LyricView extends View {
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         vignette = new RadialGradient(w * 0.5f, h * 0.55f, Math.max(1, Math.max(w, h) * 0.6f),
                 new int[]{0, 0x22000000, 0xEE000000}, new float[]{0, 0.45f, 1}, Shader.TileMode.CLAMP);
+        ghost = null; // it was drawn for the other shape of the screen
     }
 
     /** Bottom strip: -2 if the touch is elsewhere, -1 while dragging, else the chosen fraction. */
@@ -153,6 +167,7 @@ public class LyricView extends View {
     }
 
     void seek(float s) {
+        held = -1;
         if (player != null) player.seekTo((int) (s * 1000));
         if (pausedAt >= 0) pausedAt = s;
         else base = SystemClock.uptimeMillis() - (long) (s * 1000);
@@ -288,16 +303,19 @@ public class LyricView extends View {
         chunks.clear();
     }
 
+    /** Where the song is, in seconds. */
     float now() {
+        long ms = SystemClock.elapsedRealtime();
         if (state != null) {
-            long pos = state.getPosition();
-            if (state.getState() == android.media.session.PlaybackState.STATE_PLAYING)
-                pos += (long) ((SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime())
-                        * state.getPlaybackSpeed());
-            return pos / 1000f;
+            boolean playing = state.getState() == android.media.session.PlaybackState.STATE_PLAYING;
+            float pos = state.getPosition() / 1000f;
+            if (playing) pos += (ms - state.getLastPositionUpdateTime()) * state.getPlaybackSpeed() / 1000f;
+            return clock.read(pos, ms, state.getPlaybackSpeed(), playing);
         }
+        if (held >= 0) return held;
         if (pausedAt >= 0) return pausedAt;
-        if (player != null) return player.getCurrentPosition() / 1000f;
+        if (player != null)
+            return clock.read(player.getCurrentPosition() / 1000f, ms, 1, player.isPlaying());
         return (SystemClock.uptimeMillis() - base) / 1000f % (length + 1);
     }
 
@@ -314,6 +332,7 @@ public class LyricView extends View {
     }
 
     void restart() {
+        held = -1;
         base = SystemClock.uptimeMillis();
         pausedAt = -1;
         if (player != null) { player.seekTo(0); player.start(); if (sounding != null) sounding.run(); }
@@ -350,8 +369,13 @@ public class LyricView extends View {
     }
 
     void audio(final Uri uri) {
+        // the old page stops where it is: without the player its clock would jump somewhere else
+        float here = now() + offset;
         release();
         untune();
+        if (held < 0) heldAt = SystemClock.uptimeMillis();
+        held = Math.max(0, here);
+        invalidate();
         final int ticket = ++loads;
         new Thread(new Runnable() {
             public void run() {
@@ -379,11 +403,26 @@ public class LyricView extends View {
                 } catch (Exception e) {
                     final String why = "Couldn't open that file: " + e.getMessage();
                     post(new Runnable() {
-                        public void run() { say(why); }
+                        public void run() {
+                            if (ticket == loads) giveUp();
+                            say(why);
+                        }
                     });
                 }
             }
         }).start();
+    }
+
+    /** Nothing is loading any more: the clock goes back to whatever is playing. */
+    void unhold() {
+        held = -1;
+        invalidate();
+    }
+
+    /** The picked file isn't going to play: the old page stays, paused where it stopped. */
+    private void giveUp() {
+        if (held >= 0) pausedAt = held;
+        unhold();
     }
 
     String fileName(Uri uri) {
@@ -478,6 +517,7 @@ public class LyricView extends View {
         release();
         player = MediaPlayer.create(getContext(), Uri.fromFile(copy));
         if (player == null) {
+            giveUp();
             say("This phone can't play that format");
             return;
         }
@@ -489,7 +529,7 @@ public class LyricView extends View {
                 shown = new Song();
                 shown.title = song.title;
                 shown.artist = song.artist;
-                shown.lyrics = "[00:00.50]searching lrclib";
+                shown.lyrics = Lrc.SEARCHING;
             } else if (song.lyrics.length() == 0) say("No lyrics found. Try Search.");
             shown.fill(this, player.getDuration() / 1000f);
         }
@@ -604,12 +644,13 @@ public class LyricView extends View {
     /** Where the camera wants to be: {x, y, zoom, column (-1 to 1), rest (0 to 1 inside a real break)}. */
     float[] target(float t) {
         Line l = active(t);
-        if (l.song && t < typed.get(0).start) { // intro: the file header in the middle, slowly pushing in
+        if (l.song && t < typed.get(0).start) { // intro: the file header, drifting down and in until the voice
             p.setTextSize(22);
             float right = Math.max(182 + (file.length() + 2 + handle.length()) * 15.6f,
                     70 + p.measureText(credits));
-            float z = Math.min(1.5f, 900 / (right - 60)) * (1 + 0.06f * clamp(t / 12));
-            return new float[]{(60 + right) / 2, 40 + 115 / z, z, 0, 0};
+            float in = smooth(t / typed.get(0).start);
+            float z = Math.min(1.5f, 900 / (right - 60)) * (1 + 0.08f * in);
+            return new float[]{(60 + right) / 2, 40 + 115 / z + 40 * in, z, 0, 0};
         }
         Line next = null;
         for (Line r : typed) if (r.start > t && (next == null || r.start < next.start)) next = r;
@@ -638,9 +679,74 @@ public class LyricView extends View {
         return new float[]{x, y, z, column, rest};
     }
 
+    /**
+     * Called before a page is written. The same song with the same words (or one more line heard
+     * live) is rewritten in place and gets the old rows back for keep(); anything else dissolves in.
+     */
+    List<Line> turnTo(String name, String lyrics, boolean live) {
+        boolean song = name.equals(pageName);
+        boolean same = song && (live ? pageLive : !pageLive && lyrics.equals(pageLyrics));
+        if (!same) turn(!song);
+        pageName = name;
+        pageLyrics = lyrics;
+        pageLive = live;
+        return same ? new ArrayList<Line>(rows) : new ArrayList<Line>();
+    }
+
+    /** Rows that were already on screen go on looking as they did. */
+    void keep(List<Line> old) {
+        for (int i = 0; i < Math.min(old.size(), rows.size()); i++) {
+            Line was = old.get(i), l = rows.get(i);
+            if (!l.text.toString().equals(was.text.toString())) continue;
+            l.bright = was.bright;
+            l.focus = was.focus;
+        }
+    }
+
+    /**
+     * Keeps a picture of the page about to be replaced. For another song the camera cuts to the new
+     * one; new words for the same song only dissolve, and the camera glides to them.
+     */
+    private void turn(boolean cut) {
+        if (painted && getWidth() > 1 && getHeight() > 1 && (ghost == null || ghostFrom > 0)) {
+            Bitmap picture = Bitmap.createBitmap(getWidth() / 2, getHeight() / 2, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(picture);
+            c.scale(0.5f, 0.5f);
+            paint(c, drawn);
+            dissolve(c); // a turn during a turn starts from what is on screen
+            ghost = picture;
+            ghostFrom = 0;
+        }
+        if (cut) rig.cut();
+        unfelt = true;
+        band = -10 * RH;
+        invalidate();
+    }
+
+    private void dissolve(Canvas c) {
+        if (ghost == null) return;
+        long ms = SystemClock.uptimeMillis();
+        if (ghostFrom == 0) ghostFrom = ms; // timed from the first frame, not from the capture
+        float k = smooth((ms - ghostFrom) / TURN_MS);
+        if (k >= 1) {
+            ghost = null;
+            return;
+        }
+        veil.setAlpha((int) (255 * (1 - k)));
+        whole.set(0, 0, getWidth(), getHeight());
+        c.drawBitmap(ghost, null, whole, veil);
+    }
+
     @Override
     protected void onDraw(Canvas c) {
-        float t = now() + offset;
+        float t = now() + offset + LEAD;
+        paint(c, t);
+        painted = true;
+        drawn = t;
+        dissolve(c);
+    }
+
+    private void paint(Canvas c, float t) {
         boolean fading = fade();
         c.drawColor(0xFF000000 | (clean ? 0 : Rig.THEME[Look.BACK]));
         boolean wide = getWidth() > getHeight();
@@ -669,8 +775,8 @@ public class LyricView extends View {
         Line act = active(t);
         listen();
         rig.update(target(t), t, act);
-        if (typed.get(0) != feltFor || !Emotion.genre.equals(feltGenre)) {
-            feltFor = typed.get(0);
+        if (unfelt || !Emotion.genre.equals(feltGenre)) { // once a page, so a new line can't change it
+            unfelt = false;
             feltGenre = Emotion.genre;
             feeling = Emotion.of(feltGenre, typed);
         }
@@ -679,6 +785,8 @@ public class LyricView extends View {
         Line fin = typed.get(typed.size() - 1);
         // the closing overview waits for the voice to finish, but starts early enough to be seen
         float from = Math.max(fin.end + 0.5f, Math.min(fin.quiet + 1, length - 3.5f));
+        // while lines are still to come, the last one on the page isn't the end of the song
+        if (pageLive || Lrc.placeholder(pageLyrics)) from = Math.max(from, length - 3.5f);
         float o = smooth((t - from) / 1.8f), w = Math.max(0, t - from);
         // it keeps travelling: glides down onto the terminal, eases further out and orbits
         float far = 0.74f + 0.1f * (float) Math.exp(-w / 6) + 0.012f * Rig.sin(w * 0.8f);
@@ -725,25 +833,36 @@ public class LyricView extends View {
             p.setColor((int) (38 * (1 - o)) << 24 | Rig.THEME[act.mood]);
             c.drawRect(-2000, band - 48, 3000, band + 22, p);
         }
-        float ease = smooth((t - act.sa) / 0.45f); // how far the focus has moved to the new statement
+        float glide = 1 - (float) Math.exp(-8 * rig.dt);
+        boolean settling = false;
         for (Line l : rows) {
             float y = 190 + l.row * RH;
+            if (o == 0 && (t < l.start || l.start < 0 && l.row > act.row)) {
+                l.bright = -1; // not there yet; it comes in fresh
+                continue;
+            }
             if (y < head + 150 || y > oy + 1500 / z) continue;
-            if (o == 0 && (t < l.start || l.start < 0 && l.row > act.row)) continue;
             boolean code = !l.header && !l.close && l.note == null && l.start >= 0;
             boolean on = l == act && o == 0, current = code && !l.extra && l.stmt == act.stmt && o == 0;
             int tint = Rig.THEME[l.mood];
-            int behind = code ? act.stmt - l.stmt : 0; // statements since this row was sung
+            // statements since this row was sung; code typed ahead of a line doesn't age the one before
+            int behind = code ? (t < act.sa ? act.stmt - 1 : act.stmt) - l.stmt : 0;
             float in = o > 0 ? 1 : smooth((t - l.start) / 0.3f);
             float lit = code && behind == 0 ? 255 : l.fn.equals(act.fn) ? 185 : 110;
-            if (behind == 1) lit = 255 + (lit - 255) * ease;
             // the real code stays a step quieter than the words, and goes soft a statement later
             if (l.extra) lit = on ? 235 : behind <= 1 ? 200 : 140;
-            int alpha = (int) ((lit + (170 - lit) * clamp(o * 2)) * (code ? 1 : in));
-            // rows already sung drift out of focus
-            int old = l.extra ? behind - 1 : behind;
-            float soft = old <= 0 ? 0 : old == 1 ? 1.6f : 3;
-            float was = old <= 1 ? 0 : old == 2 ? 1.6f : 3;
+            // rows already sung drift out of focus: 0 sharp, 1 soft, 2 softer
+            float focus = o > 0 ? 0 : Math.max(0, Math.min(2, l.extra ? behind - 1 : behind));
+            if (l.bright < 0 || pausedAt >= 0) {
+                l.bright = lit;
+                l.focus = focus;
+            } else { // a new line changes how rows should look: they glide there instead of switching
+                l.bright += (lit - l.bright) * glide;
+                l.focus += (focus - l.focus) * glide;
+                settling |= Math.abs(lit - l.bright) > 1 || Math.abs(focus - l.focus) > 0.02f;
+            }
+            // filler code fades in as it is typed; sung rows show each letter at once
+            int alpha = (int) ((l.bright + (170 - l.bright) * clamp(o * 2)) * (code && !l.extra ? 1 : in));
             if (current) {
                 p.setColor(0x55000000 | Rig.THEME[Look.DIM]);
                 c.drawRect(X - 16, y - 48, X - 14, y + 22, p);
@@ -768,12 +887,14 @@ public class LyricView extends View {
                     cache.draw(c, l.text.substring(l.from, Math.min(n, l.to)), a, y, 40, bloom << 24 | tint,
                             chorus ? 26 : 16, 1e6f);
                 }
-                // blend between focus levels instead of switching; the closing overview sharpens again
-                float a = o > 0 ? soft : was, b = o > 0 ? 0 : soft, k = o > 0 ? o : ease;
-                if (a == b || k >= 1) code(c, l, n, y, alpha, current ? 10 : 0, b);
+                // between two focus levels both are drawn, one fading into the other
+                int sharp = (int) l.focus;
+                float part = l.focus - sharp;
+                float shine = !l.extra && behind <= 1 && o == 0 ? 10 : 0;
+                if (part < 0.02f) code(c, l, n, y, alpha, shine, BLUR[sharp]);
                 else {
-                    code(c, l, n, y, (int) (alpha * (1 - k)), behind == 1 && o == 0 && !l.extra ? 10 : 0, a);
-                    code(c, l, n, y, (int) (alpha * k), 0, b);
+                    code(c, l, n, y, (int) (alpha * (1 - part)), shine, BLUR[sharp]);
+                    code(c, l, n, y, (int) (alpha * part), 0, BLUR[sharp + 1]);
                 }
                 if (on) {
                     // ghost closing characters: what the editor has already put after the cursor
@@ -854,7 +975,10 @@ public class LyricView extends View {
         }
         float dark = Math.max(1 - clamp(t / 0.5f), clamp((t - length + 0.8f) / 0.6f));
         c.drawColor((int) (255 * dark) << 24);
-        if (pausedAt < 0 || fading) postInvalidateOnAnimation();
+        long waited = SystemClock.uptimeMillis() - heldAt;
+        if (held >= 0) c.drawColor((int) (150 * smooth(waited / 400f)) << 24); // the next one is loading
+        if (pausedAt < 0 || fading || settling || ghost != null || held >= 0 && waited < 400)
+            postInvalidateOnAnimation();
     }
 
     /** Part of the page, so it moves with the camera: faint, and right-aligned close to the code. */

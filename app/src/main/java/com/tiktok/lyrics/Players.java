@@ -16,6 +16,7 @@ import android.media.session.PlaybackState;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import java.util.*;
@@ -55,6 +56,9 @@ final class Players {
     private long heard, seen, reported, reportedAt;
     private int reportedState;
     private boolean wasPlaying;
+    private Leftover leftover = new Leftover();
+    private Rename rename = new Rename();
+    private String lastSaid = "";
 
     private final Runnable scan = new Runnable() {
         public void run() { scan(); }
@@ -120,6 +124,8 @@ final class Players {
         ui.removeCallbacksAndMessages(null);
         current = null;
         heardTrack = "";
+        leftover = new Leftover();
+        rename = new Rename();
     }
 
     private void soon() {
@@ -215,14 +221,25 @@ final class Players {
         current = token;
         // Some players write each lyric line into the title and keep "Song - Singer" in the artist
         // field. The record is what stays put meanwhile, so the clock must not restart with each line.
-        String[] named = Match.packed(now.song.artist);
-        String record = now.app + "|" + now.song.artist + "|"
-                + (named == null ? now.song.title : String.valueOf(Math.round(now.song.seconds)));
-        if (named != null && feed.line(record, now.song.title)) {
-            now.line = now.song.title;
-            now.song = new LyricStore.Ask(named[0], named[1], now.song.album, now.song.seconds);
-        }
-        now.state = steady(raw, record, shownPlaying);
+        LyricStore.Ask told = now.song; // as the player has it now
+        long reached = reached(raw);
+        note(now.app, told, reached);
+        // renamed while playing: the clock, page and lookup stay with the first names
+        String title = rename.title(now.app, told.artist, told.title,
+                Math.round(told.seconds * 1000.0), reached, SystemClock.elapsedRealtime());
+        String artist = rename.artist();
+        boolean line = Match.packed(told.artist) != null
+                && feed.line(now.app + "|" + told.artist + "|" + Math.round(told.seconds), told.title);
+        String[] named = Match.packed(artist);
+        if (line) now.line = told.title;
+        if (line && named != null)
+            now.song = new LyricStore.Ask(named[0], named[1], told.album, told.seconds);
+        else if (!title.equals(told.title) || !artist.equals(told.artist))
+            now.song = new LyricStore.Ask(title, artist, told.album, told.seconds);
+        String record = now.app + "|" + artist + "|"
+                + (named == null ? title : String.valueOf(Math.round(told.seconds)));
+        String name = named == null ? title : artist; // changes only with the song
+        now.state = steady(raw, now.app, name, record, shownPlaying);
         if (now.controller != null) upNext(now.controller, raw, now.song.title, now.next);
         now.genre = text(picked, MediaMetadata.METADATA_KEY_GENRE);
         now.cover = cover(picked, now.app);
@@ -248,8 +265,27 @@ final class Players {
         }
     }
 
+    /** Logs each change in what the player says, to tell what it does when something looks wrong. */
+    private void note(String app, LyricStore.Ask told, long reached) {
+        String said = app + " | " + told.title + " | " + told.artist + " | " + told.seconds + " s";
+        if (said.equals(lastSaid)) return;
+        lastSaid = said;
+        Log.i("Lyrics", "player: " + said + ", at " + reached + " ms");
+    }
+
+    /** Where the song is in ms, by the player's report or, without one, by how long we have heard it. */
+    private long reached(PlaybackState s) {
+        long t = SystemClock.elapsedRealtime();
+        if (s == null || s.getPosition() < 0) return heard + (wasPlaying ? t - seen : 0);
+        long at = s.getLastPositionUpdateTime();
+        if (s.getState() != PlaybackState.STATE_PLAYING || at <= 0) return s.getPosition();
+        float speed = s.getPlaybackSpeed() > 0 ? s.getPlaybackSpeed() : 1;
+        return s.getPosition() + (long) ((t - at) * speed);
+    }
+
     /** A state whose position can always be extrapolated. */
-    private PlaybackState steady(PlaybackState s, String track, boolean shownPlaying) {
+    private PlaybackState steady(PlaybackState s, String app, String name, String track,
+                                 boolean shownPlaying) {
         long t = SystemClock.elapsedRealtime();
         if (!track.equals(heardTrack)) {
             heardTrack = track;
@@ -263,6 +299,9 @@ final class Players {
         long position = s == null ? -1 : s.getPosition();
         long at = s == null ? 0 : s.getLastPositionUpdateTime();
         float speed = s != null && s.getPlaybackSpeed() > 0 ? s.getPlaybackSpeed() : 1;
+        long reached = wasPlaying && at > 0 ? position + (long) ((t - at) * speed) : position;
+        // just after a skip the position can still be the old song's: count from the change instead
+        if (leftover.report(app, name, position, at, reached, t)) position = -1;
         if (position < 0) { // unknown: count the time we have heard of this song
             position = heard;
             at = t;

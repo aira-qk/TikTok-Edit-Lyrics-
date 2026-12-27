@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.3
+
+### New
+
+- A new page dissolves in over the old one instead of switching at once.
+- Sung rows fade and blur gradually when the next line arrives.
+- The intro drifts down and in until the voice starts.
+- Lyrics timed only by line are typed at a pace taken from the song.
+- Words appear on screen sooner after they are sung.
+
+### Fixed
+
+- Words could land late or early, or untype themselves, when a player reported its position unevenly.
+- Right after a skip, the new song could start from the old song's position.
+- A player renaming a song while it played could start it over.
+- Lyrics on screen could be replaced or taken away while the same song was looked up again.
+- Downloaded lyrics were lost when Android emptied the app's cache. Those already saved are moved over.
+- A song length corrected by the player could leave lyrics saved under the old one, so they were searched again on every play.
+- The old page could jump while a picked file was loading.
+- The closing overview could start while lines were still to come.
+- Code between the lyrics could flash in when there was little time to type it.
+
 ## 1.2
 
 ### New

@@ -48,8 +48,24 @@ final class LyricStore {
     private volatile String wanted = "";
 
     static synchronized LyricStore of(Context c) {
-        if (shared == null) shared = new LyricStore(new File(c.getApplicationContext().getCacheDir(), "lyrics"));
+        if (shared == null) {
+            Context app = c.getApplicationContext();
+            File dir = new File(app.getFilesDir(), "lyrics"); // for good: Android may empty the cache
+            adopt(new File(app.getCacheDir(), "lyrics"), dir);
+            shared = new LyricStore(dir);
+        }
         return shared;
+    }
+
+    /** Brings along what earlier versions saved in the cache folder. */
+    static void adopt(File from, File to) {
+        File[] old = from.listFiles();
+        if (old == null) return;
+        to.mkdirs();
+        for (File f : old) {
+            File kept = new File(to, f.getName());
+            if (!kept.exists()) f.renameTo(kept);
+        }
     }
 
     private LyricStore(File dir) {
@@ -113,7 +129,7 @@ final class LyricStore {
                 hit = Lrclib.find(ask.title, ask.artist, ask.album, ask.seconds, new Lrclib.Sink() {
                     public void found(Lrclib.Hit better) { tell(ask.key, better, false, false); }
                 });
-                if (hit != null) keep(ask, hit);
+                if (hit != null) keep(latest(ask, hit), hit);
                 break;
             } catch (Exception e) {
                 Log.w("Lyrics", "lookup " + ask.key + ": " + e);
@@ -137,6 +153,15 @@ final class LyricStore {
         }
         if (again != null) load(again, true);
         else tell(ask.key, hit, true, failed);
+    }
+
+    /**
+     * The newest word on the song's length, if the lyrics found go with it. Saving under a length the
+     * player has since corrected would have the song searched again on every play.
+     */
+    private synchronized Ask latest(Ask ask, Lrclib.Hit hit) {
+        Ask late = asked.get(ask.key);
+        return late != null && late.seconds > 0 && fits(hit, late.seconds) ? late : ask;
     }
 
     /** Whether these timings were made for a song this long; untimed lyrics fit any. */

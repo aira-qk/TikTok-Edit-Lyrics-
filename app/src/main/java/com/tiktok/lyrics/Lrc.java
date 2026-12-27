@@ -33,9 +33,15 @@ final class Lrc {
         return text.indexOf('\u0000') < 0 && !lines(text).isEmpty();
     }
 
-    /** One of the app's own stand-in lines ("searching lrclib"), not a song's words. */
+    /**
+     * What a page holds while LRCLIB is being asked. It is stamped past any song's end, so nothing of
+     * it is typed: the screen stays on the intro until the words are there.
+     */
+    static final String SEARCHING = "[99:00.00]searching lrclib";
+
+    /** One of the app's own stand-in lines, not a song's words. */
     static boolean placeholder(String lyrics) {
-        return lyrics.startsWith("[00:00.50]") && lyrics.indexOf('\n') < 0;
+        return lyrics.equals(SEARCHING) || lyrics.startsWith("[00:00.50]") && lyrics.indexOf('\n') < 0;
     }
 
     /** A text file's characters, going by its byte order mark, else UTF-8. */

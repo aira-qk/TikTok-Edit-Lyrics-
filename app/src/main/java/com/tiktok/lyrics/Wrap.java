@@ -103,7 +103,9 @@ final class Wrap {
         for (int i = i0; i < i1; i++) {
             String s = i == i0 ? w.get(i).trim() : w.get(i);
             float next = i + 1 < w.size() ? at.get(i + 1) : at.get(i) + 0.4f;
-            type(row, clock, s, at.get(i), Math.min(0.05f, Math.max(0, next - at.get(i)) / Math.max(1, s.length())));
+            // a word is up well before the next is sung, so the screen doesn't trail the voice
+            type(row, clock, s, at.get(i),
+                    Math.min(0.03f, 0.6f * Math.max(0, next - at.get(i)) / Math.max(1, s.length())));
         }
         boolean more = i1 < w.size();
         if (more && w.get(i1).startsWith(" ")) type(row, clock, " ", clock[0], 0);
@@ -127,7 +129,7 @@ final class Wrap {
             String lead = around[0] + (Rust.safe(name).equals(name) ? "" : "_"); // _break(), _24()
             type(row, clock, lead, start, Math.max(0, at.get(0) - start) / (lead.length() + 1));
             row.from = row.text.length();
-            type(row, clock, name, at.get(0), Math.min(0.07f, 0.5f / name.length()));
+            type(row, clock, name, at.get(0), Math.min(0.04f, 0.25f / name.length()));
             row.to = row.text.length();
             row.first = row.last = 0;
             type(row, clock, around[1], clock[0] + 0.08f, 0.012f);

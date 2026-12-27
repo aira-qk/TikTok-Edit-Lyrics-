@@ -395,8 +395,34 @@ final class Song {
         return body.replaceAll("<[^>]*>", "").trim().length() == 0;
     }
 
+    static final float PACE = 0.4f, LIVE_PACE = 0.2f; // seconds a syllable takes to sing
+
+    private static float syllables(String body) {
+        float n = 0;
+        for (String part : body.trim().split("\\s+")) n += weight(part);
+        return n;
+    }
+
+    /**
+     * How long this song's singer gives a syllable, for lyrics that only time whole lines: read off
+     * the lines that run into the next one. A fixed guess lags on fast songs and rushes slow ones.
+     */
+    static float pace(List<Row> rows) {
+        ArrayList<Float> seen = new ArrayList<Float>();
+        for (int i = 0; i + 1 < rows.size(); i++) {
+            float gap = rows.get(i + 1).at - rows.get(i).at;
+            if (blank(rows.get(i).body) || gap <= 0.5f || gap >= 8) continue;
+            float n = syllables(rows.get(i).body);
+            if (n >= 4) seen.add(gap / n);
+        }
+        if (seen.size() < 6) return PACE;
+        Collections.sort(seen);
+        // from the quicker third: the rest have a breath or a break after the words
+        return Math.max(0.22f, Math.min(0.55f, seen.get(seen.size() / 3) * 0.9f));
+    }
+
     /** Splits a row into timed words and returns when the voice is done with it. */
-    private static float words(Row r, float next, List<String> w, List<Float> t) {
+    private static float words(Row r, float next, float pace, List<String> w, List<Float> t) {
         Matcher m = WORD.matcher(r.body);
         if (m.find()) {
             float at = r.at;
@@ -426,8 +452,8 @@ final class Song {
         }
         float syllables = 0;
         for (String s : w) syllables += weight(s);
-        // singers take roughly 0.4 s a syllable, squeezed when the next line comes sooner
-        float span = Math.max(0.2f, Math.min(next - r.at - 0.15f, 0.4f * syllables + 0.3f));
+        // squeezed when the next line comes sooner
+        float span = Math.max(0.2f, Math.min(next - r.at - 0.15f, pace * syllables + 0.3f));
         float done = 0;
         for (String s : w) {
             t.add(r.at + span * done / syllables);
@@ -456,6 +482,10 @@ final class Song {
             String only = Match.packed(artist) != null && !blank(title) ? title : "no embedded lyrics found";
             rows.add(new Row(0.5f, 0, only));
         }
+        // one more line heard live, or the same words again, is redrawn in place; the rest dissolves in
+        List<LyricView.Line> old = v.turnTo(title + '\n' + artist, lyrics, live);
+        // live lines are only heard as they start, so their words have to be quick
+        float pace = live ? LIVE_PACE : untimed ? PACE : pace(rows);
         v.rows.clear();
         v.typed.clear();
         v.term.clear();
@@ -475,7 +505,7 @@ final class Song {
             ArrayList<String> w = new ArrayList<String>();
             ArrayList<Float> t = new ArrayList<Float>();
             float after = i + 1 < rows.size() ? rows.get(i + 1).at : duration;
-            float quiet = words(rows.get(i), after, w, t);
+            float quiet = words(rows.get(i), after, pace, w, t);
             int n = w.size();
             if (n == 0) continue;
             // an empty stamped line marks the real end; guessed timing never counts as a break
@@ -562,5 +592,6 @@ final class Song {
             count++;
         }
         v.closer(head);
+        v.keep(old);
     }
 }

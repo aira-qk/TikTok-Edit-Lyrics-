@@ -61,6 +61,11 @@ final class Match {
         return key(lead(artist)) + "|" + key(title(title));
     }
 
+    /** Whether two running times can belong to one recording; an unknown one (0) fits any. */
+    static boolean sameEdit(double a, double b) {
+        return a <= 0 || b <= 0 || Math.abs(a - b) <= SAME_EDIT;
+    }
+
     /** {song, singer} when the artist field reads "Song - Singer", else null. */
     static String[] packed(String s) {
         Matcher m = PACKED.matcher(artist(s));

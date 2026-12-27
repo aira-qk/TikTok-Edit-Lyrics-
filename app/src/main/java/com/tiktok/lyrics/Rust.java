@@ -26,7 +26,8 @@ final class Rust {
     private static final Set<String> RESERVED = words("self Self true false abstract become box do final "
             + "gen macro override priv try typeof unsized virtual yield");
 
-    private static final float FAST = 0.012f, SLOW = 0.035f; // seconds a key, when real code is typed
+    // seconds a key, when real code is typed; quicker than FAST and a block flashes in
+    private static final float FAST = 0.02f, SLOW = 0.035f;
 
     private static Set<String> words(String list) {
         return new HashSet<String>(Arrays.asList(list.split(" ")));
