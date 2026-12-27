@@ -483,7 +483,9 @@ public class LyricView extends View {
 
     /** Gives the lights this frame's sound, to be read in the manner of the genre. */
     private void listen() {
-        boolean playing = pausedAt < 0;
+        // a followed player pauses on its own side, which pausedAt never sees
+        boolean playing = state != null
+                ? state.getState() == android.media.session.PlaybackState.STATE_PLAYING : pausedAt < 0;
         // another app's music is only in the phone's whole output, a picked file has its own session
         rig.heard = ear.hear(state != null ? 0 : player != null ? player.getAudioSessionId() : -1, playing);
         if (!Emotion.genre.equals(styledFor)) rig.style = Beat.style(styledFor = Emotion.genre);
