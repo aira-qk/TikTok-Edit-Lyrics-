@@ -504,15 +504,17 @@ final class Song {
                 head.type = TYPES[mood];
                 head.start = t0 - 1f;
                 like.fn = head.fn;
+                boolean written = true;
                 if (fns++ == 0) { // the top of the file, written while the intro plays
                     String[] top = Rust.preamble(seed);
                     like.stmt = -1;
-                    v.real(top, like, 0, 0.3f, Math.min(key - 0.3f, 0.3f + Rust.slowest(top)), 0, false);
+                    v.real(top, like, 0, 0.3f, Math.min(key - 0.3f, 0.3f + Rust.slowest(top)), true, false);
                 } else { // a whole struct, impl or trait between two fns
-                    v.real(Rust.item(seed, between++), like, 0, keyed + 0.1f, head.start - 0.05f, head.start,
-                            true);
+                    // lines heard live are already past, so nothing around them can be typed
+                    written = !live && v.real(Rust.item(seed, between++), like, 0, keyed + 0.1f,
+                            head.start - 0.05f, false, true);
                 }
-                v.add(new LyricView.Line());
+                if (written) v.add(new LyricView.Line()); // the blank row under it
                 LyricView.Line note = new LyricView.Line();
                 note.mood = mood;
                 note.fn = head.fn;
@@ -521,9 +523,9 @@ final class Song {
                 v.add(note);
                 v.add(head);
                 size = 0;
-            } else if (size % 2 == 1) { // every other line, a few statements of the program itself
+            } else if (size % 2 == 1 && !live) { // every other line, a few statements of the program itself
                 like.fn = head.fn;
-                v.real(Rust.body(seed, inside++), like, 2 * LyricView.CW, keyed + 0.1f, key - 0.05f, key - 0.05f,
+                v.real(Rust.body(seed, inside++), like, 2 * LyricView.CW, keyed + 0.1f, key - 0.05f, false,
                         true);
             }
             boolean popup = count % 5 == 4 && n >= 3 && t.get(2) - t.get(1) > 0.4f;

@@ -161,7 +161,7 @@ public class LyricView extends View {
     void load(Context c) {
         ArrayList<String[]> chunks = new ArrayList<String[]>();
         Line cur = null, head = null;
-        real(Rust.preamble(0), new Line(), 0, 0, 0, 0, false); // the demo opens on a file in progress
+        real(Rust.preamble(0), new Line(), 0, 0, 0, true, false); // the demo opens on a file in progress
         add(new Line());
         try {
             BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open("script.txt"), "UTF-8"));
@@ -236,10 +236,12 @@ public class LyricView extends View {
 
     /**
      * Real code around the lyric, taking its mood, fn and statement from like. The cursor types it
-     * so that it ends at 'end' if there is time for that; otherwise it is simply there at 'appear'.
+     * so that it ends at 'end'. Without time for that it is left out, so that rows never pop into a
+     * running song; only the 'opening' block may simply be there from the start. True if written.
      */
-    void real(String[] block, Line like, float pad, float from, float end, float appear, boolean follow) {
+    boolean real(String[] block, Line like, float pad, float from, float end, boolean opening, boolean follow) {
         float[][] at = Rust.typing(block, from, end);
+        if (at == null && !opening) return false;
         for (int r = 0; r < block.length; r++) {
             Line l = new Line();
             if (block[r].length() > 0) {
@@ -252,7 +254,7 @@ public class LyricView extends View {
                 l.pad = pad;
                 l.text.append(block[r]);
                 for (int i = 0; i < block[r].length(); i++) {
-                    l.times.add(Math.max(0, at == null ? appear : at[r][i]));
+                    l.times.add(at == null ? 0 : at[r][i]);
                     l.hl.add(false);
                 }
                 l.start = l.times.get(0);
@@ -261,6 +263,7 @@ public class LyricView extends View {
             }
             add(l);
         }
+        return true;
     }
 
     void finish(Line l, ArrayList<String[]> chunks) {
