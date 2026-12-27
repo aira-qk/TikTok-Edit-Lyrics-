@@ -42,6 +42,7 @@ fn hold_on() -> Gold {
 | 🎭 **Mood camera** | Camera and light follow the feel of the song |
 | 🎯 **Per-song sync** | Nudge the timing once and it's remembered |
 | 📋 **Queue and settings** | Jump around the queue; one panel for every option |
+| ✍️ **Your own lyrics** | Import a `.lrc` file or tap out the timings; kept per song and used first |
 
 ## 🚀 Getting started
 
@@ -51,6 +52,10 @@ fn hold_on() -> Gold {
 4. Tap the ⚙️ gear, then pick one:
    - **Apps** to follow your music app (asks for notification access)
    - **Open** to choose audio files
+
+## 📦 Releases
+
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md) and on the [Releases](../../releases) page.
 
 ## 🕹️ Controls
 
@@ -64,6 +69,7 @@ fn hold_on() -> Gold {
 | Search | Find lyrics by hand |
 | Queue | The songs you opened, or the followed app's queue if it shares one |
 | Settings | Opens the settings panel |
+| Sync | Tap out the timings, import a `.lrc`, or forget your own lyrics |
 
 **In Settings:**
 
@@ -98,10 +104,10 @@ flowchart TD
 
 | Area | Classes |
 |---|---|
-| Screen and controls | `MainActivity`, `Gear`, `Sheet` |
+| Screen and controls | `MainActivity`, `Gear`, `Sheet`, `TapSync` |
 | Drawing and camera | `LyricView`, `Rig`, `Fx`, `TextCache` |
 | Code styling | `Wrap`, `Rust` |
-| Lyrics | `Song`, `Lrclib`, `LyricStore`, `Match` |
+| Lyrics | `Song`, `Lrclib`, `LyricStore`, `Match`, `Lrc`, `Mine` |
 | Color and mood | `Look`, `Stylist`, `Emotion` |
 | Sound | `Ear`, `Beat` |
 | Other players | `Players`, `Listener` |
@@ -111,7 +117,6 @@ Run the unit tests with the **Test app** task.
 ## 🗺️ Ideas for later
 
 - [ ] Export 9:16 videos
-- [ ] Tap-to-sync editor and `.lrc` import
 - [ ] "Share to" and "Open with" support
 - [ ] More code languages
 
@@ -120,6 +125,7 @@ Run the unit tests with the **Test app** task.
 - Song titles and artists are sent to [LRCLIB](https://lrclib.net) for lyrics, and to Apple's music search for album, genre and cover art.
 - With notification access, only media notifications are kept.
 - Audio is analyzed on your device and is never uploaded.
+- Lyrics you import or tap out are saved by the app and not sent to anyone.
 
 ## 🙏 Credits
 
