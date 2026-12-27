@@ -29,6 +29,10 @@ fn hold_on() -> Gold {
 
 <div align="center"><sub>A taste of the style, with made-up lines</sub></div>
 
+## 💡 Why it exists
+
+Lyrics was made because of the edits going around on TikTok, where song lyrics are typed out as lines of code. It gives you that look live as your music plays, without the hassle of editing. That's the app's sole purpose: lyrics in a code-aesthetic edit style.
+
 ## ✨ Features
 
 | Feature | What it does |
@@ -43,6 +47,12 @@ fn hold_on() -> Gold {
 | 🎯 **Per-song sync** | Nudge the timing once and it's remembered |
 | 📋 **Queue and settings** | Jump around the queue; one panel for every option |
 | ✍️ **Your own lyrics** | Import a `.lrc` file or tap out the timings; kept per song and used first |
+
+## 📱 Music players
+
+Lyrics isn't tied to one player. It finds music apps through Android's media sessions and media notifications, so it can detect other players that use them.
+
+> **Tested so far:** version 1.3 has only been tested with **Mochy**, a universal music player. Other players haven't been tested yet.
 
 ## 🚀 Getting started
 
