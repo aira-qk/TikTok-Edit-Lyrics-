@@ -373,7 +373,7 @@ public class LyricView extends View {
         }).start();
     }
 
-    private String fileName(Uri uri) {
+    String fileName(Uri uri) {
         try {
             Cursor c = getContext().getContentResolver()
                     .query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null);

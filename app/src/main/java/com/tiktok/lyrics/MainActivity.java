@@ -7,8 +7,10 @@ import android.content.*;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.media.MediaDescription;
 import android.media.MediaPlayer;
 import android.media.session.MediaController;
+import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.*;
@@ -46,6 +48,7 @@ public class MainActivity extends Activity {
     private final ArrayList<TextView> buttons = new ArrayList<TextView>();
 
     private Gear gear;
+    private Sheet panel; // the panel on screen, if any
     private int turn; // which of SIDES the screen is held to
     private static final String[] TURNS = {"Screen: auto", "Screen: tall", "Screen: wide"};
     private static final int[] SIDES = {android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
@@ -121,13 +124,9 @@ public class MainActivity extends Activity {
         bar.setClipToPadding(false);
         LinearLayout top = new LinearLayout(this), middle = new LinearLayout(this),
                 low = new LinearLayout(this);
-        String[] names = {"⏮", "⏯", "⏹", "⏭", "Open", "Search", "Apps", "−0.1s", "+0.1s", "Theme",
-                view.clean ? "Effects: off" : "Effects: on",
-                view.immersive ? "Immersive: on" : "Immersive: off", TURNS[turn]};
-        LinearLayout extra = new LinearLayout(this);
-        for (int i = 0; i < names.length; i++)
-            button(i < 4 ? top : i > 10 ? extra : i == 7 || i == 8 || i == 10 ? low : middle, names[i], i);
-        for (LinearLayout row : new LinearLayout[]{top, middle, low, extra}) {
+        String[] names = {"⏮", "⏯", "⏹", "⏭", "Open", "Search", "Apps", "Queue", "Settings"};
+        for (int i = 0; i < names.length; i++) button(i < 4 ? top : i < 7 ? middle : low, names[i], i);
+        for (LinearLayout row : new LinearLayout[]{top, middle, low}) {
             row.setClipChildren(false);
             bar.addView(row);
         }
@@ -325,31 +324,142 @@ public class MainActivity extends Activity {
             askSearch();
         } else if (action == 6) {
             toggleFollow();
-        } else if (action == 9) {
-            mode = (mode + 1) % (Look.CLASSIC.length + 1);
-            getPreferences(MODE_PRIVATE).edit().putInt("look", mode).apply();
-            dress();
-            toast("Theme: " + (mode > 0 ? Look.CLASSIC[mode - 1]
-                    : songLook.name.length() > 0 ? "Auto \u00b7 " + songLook.name : "Auto, follows the song"));
-        } else if (action == 11) {
-            view.immersive = !view.immersive;
-            getPreferences(MODE_PRIVATE).edit().putBoolean("immersive", view.immersive).apply();
-            buttons.get(11).setText(view.immersive ? "Immersive: on" : "Immersive: off");
-            view.invalidate();
-        } else if (action == 12) {
-            turn = (turn + 1) % SIDES.length;
-            getPreferences(MODE_PRIVATE).edit().putInt("turn", turn).apply();
-            buttons.get(12).setText(TURNS[turn]);
-            setRequestedOrientation(SIDES[turn]);
-        } else if (action == 10) {
-            view.clean = !view.clean;
-            getPreferences(MODE_PRIVATE).edit().putBoolean("clean", view.clean).apply();
-            buttons.get(10).setText(view.clean ? "Effects: off" : "Effects: on");
-            view.invalidate();
-        } else {
-            view.nudge(action == 7 ? -0.1f : 0.1f);
-            toast(String.format(Locale.US, "Lyrics offset %+.1fs", view.offset));
+        } else if (action == 7) {
+            if (follow) playerQueue();
+            else fileQueue();
+        } else if (action == 8) {
+            settings();
         }
+    }
+
+    /** Puts one panel on screen at a time. */
+    private Sheet panel(String heading) {
+        if (panel != null) panel.close();
+        panel = new Sheet(this, heading, mode == 0 ? songLook : Look.classic(mode - 1));
+        return panel;
+    }
+
+    private String themeLabel() {
+        return "Theme: " + (mode > 0 ? Look.CLASSIC[mode - 1]
+                : songLook.name.length() > 0 ? "Auto \u00b7 " + songLook.name : "Auto, follows the song");
+    }
+
+    private String offsetLabel(String step) {
+        return "Lyrics " + step + String.format(Locale.US, "   (now %+.1fs)", view.offset);
+    }
+
+    private void settings() {
+        final Sheet s = panel("Settings");
+        final TextView[] sync = new TextView[2];
+        for (int i = 0; i < 2; i++) {
+            final float by = i == 0 ? -0.1f : 0.1f;
+            sync[i] = s.row(offsetLabel(i == 0 ? "\u22120.1s" : "+0.1s"), new Sheet.Pick() {
+                public void picked(TextView row) {
+                    view.nudge(by);
+                    view.invalidate();
+                    sync[0].setText(offsetLabel("\u22120.1s"));
+                    sync[1].setText(offsetLabel("+0.1s"));
+                }
+            });
+        }
+        s.row(themeLabel(), new Sheet.Pick() {
+            public void picked(TextView row) {
+                mode = (mode + 1) % (Look.CLASSIC.length + 1);
+                getPreferences(MODE_PRIVATE).edit().putInt("look", mode).apply();
+                dress();
+                row.setText(themeLabel());
+            }
+        });
+        s.row(view.clean ? "Effects: off" : "Effects: on", new Sheet.Pick() {
+            public void picked(TextView row) {
+                view.clean = !view.clean;
+                getPreferences(MODE_PRIVATE).edit().putBoolean("clean", view.clean).apply();
+                row.setText(view.clean ? "Effects: off" : "Effects: on");
+                view.invalidate();
+            }
+        });
+        s.row(view.immersive ? "Immersive: on" : "Immersive: off", new Sheet.Pick() {
+            public void picked(TextView row) {
+                view.immersive = !view.immersive;
+                getPreferences(MODE_PRIVATE).edit().putBoolean("immersive", view.immersive).apply();
+                row.setText(view.immersive ? "Immersive: on" : "Immersive: off");
+                view.invalidate();
+            }
+        });
+        s.row(TURNS[turn], new Sheet.Pick() {
+            public void picked(TextView row) {
+                turn = (turn + 1) % SIDES.length;
+                getPreferences(MODE_PRIVATE).edit().putInt("turn", turn).apply();
+                row.setText(TURNS[turn]);
+                setRequestedOrientation(SIDES[turn]);
+            }
+        });
+        s.show();
+    }
+
+    /** The followed player's own queue, when it publishes one. */
+    private void playerQueue() {
+        List<MediaSession.QueueItem> queue = remote == null ? null : remote.getQueue();
+        if (queue == null || queue.isEmpty()) {
+            toast(remote == null ? "No player to ask yet" : label(app) + " doesn't share its queue");
+            return;
+        }
+        PlaybackState now = remote.getPlaybackState();
+        long on = now == null ? -1 : now.getActiveQueueItemId();
+        int at = 0;
+        for (int i = 0; i < queue.size(); i++)
+            if (queue.get(i).getQueueId() == on) at = i;
+        final Sheet s = panel("Queue in " + label(app));
+        final MediaController player = remote;
+        for (int i = Math.max(0, at - 5); i < Math.min(queue.size(), at + 60); i++) {
+            final MediaSession.QueueItem item = queue.get(i);
+            MediaDescription d = item.getDescription();
+            String name = d.getTitle() == null ? "untitled" : d.getTitle().toString();
+            if (d.getSubtitle() != null) name += "  \u00b7  " + d.getSubtitle();
+            s.row((item.getQueueId() == on ? "\u25b6  " : "") + name, new Sheet.Pick() {
+                public void picked(TextView row) {
+                    player.getTransportControls().skipToQueueItem(item.getQueueId());
+                    s.close();
+                }
+            });
+        }
+        s.show();
+    }
+
+    /** The files picked with Open. Their names are read off the main thread. */
+    private void fileQueue() {
+        if (list.isEmpty()) {
+            toast("Open some songs first, or follow a music app");
+            return;
+        }
+        final ArrayList<Uri> files = new ArrayList<Uri>(list);
+        new Thread(new Runnable() {
+            public void run() {
+                final ArrayList<String> names = new ArrayList<String>();
+                for (Uri file : files) names.add(view.fileName(file));
+                ui.post(new Runnable() {
+                    public void run() { showFiles(files, names); }
+                });
+            }
+        }).start();
+    }
+
+    private void showFiles(List<Uri> files, List<String> names) {
+        if (isFinishing() || follow || !files.equals(list)) return;
+        final Sheet s = panel("Queue");
+        for (int i = 0; i < names.size(); i++) {
+            final int pick = i;
+            String name = names.get(i).length() > 0 ? names.get(i) : "track " + (i + 1);
+            s.row((i == index ? "\u25b6  " : "") + name, new Sheet.Pick() {
+                public void picked(TextView row) {
+                    index = pick;
+                    view.audio(list.get(index));
+                    preload();
+                    s.close();
+                }
+            });
+        }
+        s.show();
     }
 
     private void toast(String s) {
@@ -605,6 +715,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (panel != null) panel.close();
         players.stop();
         follow = false;
         ui.removeCallbacksAndMessages(null);

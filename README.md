@@ -41,6 +41,7 @@ fn hold_on() -> Gold {
 | 💥 **Sound-reactive lights** | Pulses with the bass, mids and highs |
 | 🎭 **Mood camera** | Camera and light follow the feel of the song |
 | 🎯 **Per-song sync** | Nudge the timing once and it's remembered |
+| 📋 **Queue and settings** | Jump around the queue; one panel for every option |
 
 ## 🚀 Getting started
 
@@ -61,7 +62,14 @@ fn hold_on() -> Gold {
 | Long press | Frame rate meter |
 | ⏮ ⏯ ⏹ ⏭ | Playback |
 | Search | Find lyrics by hand |
-| −0.1s / +0.1s | Adjust sync for this song |
+| Queue | The songs you opened, or the followed app's queue if it shares one |
+| Settings | Opens the settings panel |
+
+**In Settings:**
+
+| Setting | What it changes |
+|---|---|
+| Lyrics −0.1s / +0.1s | Sync for this song |
 | Theme | Auto, Midnight, Sunset, Matrix, Ice |
 | Effects / Immersive | Particles and flashes / mood camera |
 | Screen | Auto, tall or wide |
@@ -90,7 +98,7 @@ flowchart TD
 
 | Area | Classes |
 |---|---|
-| Screen and controls | `MainActivity`, `Gear` |
+| Screen and controls | `MainActivity`, `Gear`, `Sheet` |
 | Drawing and camera | `LyricView`, `Rig`, `Fx`, `TextCache` |
 | Code styling | `Wrap`, `Rust` |
 | Lyrics | `Song`, `Lrclib`, `LyricStore`, `Match` |
@@ -105,7 +113,6 @@ Run the unit tests with the **Test app** task.
 - [ ] Export 9:16 videos
 - [ ] Tap-to-sync editor and `.lrc` import
 - [ ] "Share to" and "Open with" support
-- [ ] Settings sheet and queue view
 - [ ] More code languages
 
 ## 🔒 Privacy
