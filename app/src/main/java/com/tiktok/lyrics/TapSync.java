@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.DialogInterface;
+import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -31,6 +32,7 @@ final class TapSync {
     private final Lrc.Taps taps;
     private final Dialog dialog;
     private final TextView clock, before, line, after, big;
+    private final LinearLayout page, head, foot, side;
     private final float dp;
     private final Handler ui = new Handler();
     private final Runnable tick = new Runnable() {
@@ -48,15 +50,17 @@ final class TapSync {
         taps = new Lrc.Taps(lines);
         dp = activity.getResources().getDisplayMetrics().density;
 
-        LinearLayout page = new LinearLayout(activity);
-        page.setOrientation(LinearLayout.VERTICAL);
+        page = new LinearLayout(activity);
         page.setBackgroundColor(0xFF08080C);
         page.setPadding(px(16), px(16), px(16), px(16));
-        clock = text(page, 14, 0xFF8A93A6);
-        before = text(page, 15, 0xFF6A7080);
-        line = text(page, 24, 0xFFFFFFFF);
+        head = column();
+        clock = text(head, 14, 0xFF8A93A6);
+        before = text(head, 15, 0xFF6A7080);
+        line = text(head, 24, 0xFFFFFFFF);
         line.setTypeface(Typeface.DEFAULT_BOLD);
-        after = text(page, 17, 0xFF8A93A6);
+        after = text(head, 17, 0xFF8A93A6);
+        foot = column();
+        side = column();
 
         big = new TextView(activity);
         big.setTextSize(28);
@@ -70,10 +74,6 @@ final class TapSync {
                 return true;
             }
         });
-        LinearLayout.LayoutParams fill = new LinearLayout.LayoutParams(-1, 0, 1);
-        fill.setMargins(0, px(12), 0, px(12));
-        page.addView(big, fill);
-
         LinearLayout tools = new LinearLayout(activity), end = new LinearLayout(activity);
         button(tools, "Break", new Runnable() {
             public void run() {
@@ -107,8 +107,9 @@ final class TapSync {
         button(end, "Save", new Runnable() {
             public void run() { save(); }
         });
-        page.addView(tools);
-        page.addView(end);
+        foot.addView(tools);
+        foot.addView(end);
+        arrange();
 
         dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         dialog.setContentView(page);
@@ -124,6 +125,36 @@ final class TapSync {
 
     private int px(float v) {
         return (int) (v * dp);
+    }
+
+    private LinearLayout column() {
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        return column;
+    }
+
+    /** Upright: words, tap area, buttons. Wide: words and buttons at the left, the tap area at the right. */
+    void arrange() {
+        boolean wide = activity.getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+        page.removeAllViews();
+        side.removeAllViews();
+        page.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams tap = new LinearLayout.LayoutParams(wide ? 0 : -1, wide ? -1 : 0, 1);
+        if (wide) {
+            head.setGravity(Gravity.CENTER);
+            side.addView(head, new LinearLayout.LayoutParams(-1, 0, 1));
+            side.addView(foot, new LinearLayout.LayoutParams(-1, -2));
+            page.addView(side, new LinearLayout.LayoutParams(0, -1, 1));
+            tap.setMargins(px(12), 0, 0, 0);
+            page.addView(big, tap);
+        } else {
+            // fresh params: a view moved across keeps the ones it had
+            page.addView(head, new LinearLayout.LayoutParams(-1, -2));
+            tap.setMargins(0, px(12), 0, px(12));
+            page.addView(big, tap);
+            page.addView(foot, new LinearLayout.LayoutParams(-1, -2));
+        }
     }
 
     private TextView text(LinearLayout page, int size, int color) {

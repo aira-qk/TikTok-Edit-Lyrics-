@@ -42,6 +42,13 @@ public class MatchTest {
     }
 
     @Test
+    public void wordSyncFromASlightlyLongerEditNeverBeatsLineSyncThatFits() {
+        double fits = score("Paper Boats", "The Lamps", 200, "Paper Boats", "The Lamps", 200, 2);
+        double longer = score("Paper Boats", "The Lamps", 200, "Paper Boats", "The Lamps", 209, 3);
+        assertTrue(fits > longer);
+    }
+
+    @Test
     public void prefersWordSyncAtEqualMatch() {
         assertTrue(score("Paper Boats", "The Lamps", 200, "Paper Boats", "The Lamps", 200, 3)
                 > score("Paper Boats", "The Lamps", 200, "Paper Boats", "The Lamps", 200, 2));

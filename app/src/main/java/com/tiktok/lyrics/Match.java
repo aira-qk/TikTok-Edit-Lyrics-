@@ -108,6 +108,8 @@ final class Match {
                 || y.length() >= 3 && key(artist(a)).contains(y);
     }
 
+    static final double SAME_EDIT = 4; // seconds two lengths may differ and still be one recording
+
     /**
      * Higher is better; negative infinity means "not this song". level: 1 plain, 2 line, 3 word synced.
      * A matching title is never enough alone when the artist is known: the artist or the length must agree.
@@ -119,7 +121,9 @@ final class Match {
         boolean known = artist(artist).length() > 0, by = sameArtist(artist, gotArtist);
         double off = seconds > 0 && gotSeconds > 0 ? Math.abs(gotSeconds - seconds) : -1;
         if (!by && (known ? off < 0 || off > 2 : !exact)) return Double.NEGATIVE_INFINITY;
-        return (exact ? 40 : 10) + (by ? 40 : 0) + level * 10 - (off < 0 ? 0 : Math.min(off, 60));
+        // word timing is only worth more than line timing when it was made for a song this long
+        int worth = level == 3 && off > SAME_EDIT ? 2 : level;
+        return (exact ? 40 : 10) + (by ? 40 : 0) + worth * 10 - (off < 0 ? 0 : Math.min(off, 60));
     }
 
     /** {title, artist} guessed from a file name such as "03. Artist - Title.mp3". */

@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.*;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.media.MediaDescription;
@@ -58,7 +59,7 @@ public class MainActivity extends Activity {
     private static final int MINE = 9;              // foundLevel of the user's own lyrics
     private static final int LYRICS_LIMIT = 1 << 20; // bytes; a .lrc is a few thousand
     private int turn; // which of SIDES the screen is held to
-    private static final String[] TURNS = {"Screen: auto", "Screen: tall", "Screen: wide"};
+    private static final String[] TURNS = {"Auto", "Tall", "Wide"};
     private static final int[] SIDES = {android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE};
@@ -139,14 +140,8 @@ public class MainActivity extends Activity {
         bar.setVisibility(View.INVISIBLE); // still laid out, so the buttons know where to fly from
         bar.setClipChildren(false);
         bar.setClipToPadding(false);
-        LinearLayout top = new LinearLayout(this), middle = new LinearLayout(this),
-                low = new LinearLayout(this);
         String[] names = {"⏮", "⏯", "⏹", "⏭", "Open", "Search", "Apps", "Queue", "Settings", "Sync"};
-        for (int i = 0; i < names.length; i++) button(i < 4 ? top : i < 7 ? middle : low, names[i], i);
-        for (LinearLayout row : new LinearLayout[]{top, middle, low}) {
-            row.setClipChildren(false);
-            bar.addView(row);
-        }
+        for (int i = 0; i < names.length; i++) button(names[i], i);
         gear = new Gear(this);
         view.gear = gear;
         gear.animate().setUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
@@ -166,9 +161,8 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setClipChildren(false);
         root.addView(view);
-        FrameLayout.LayoutParams above = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        above.bottomMargin = (int) (80 * dp);
-        root.addView(bar, above);
+        root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        arrange();
         FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams((int) (64 * dp), (int) (64 * dp),
                 Gravity.BOTTOM | Gravity.RIGHT);
         corner.setMargins(0, 0, (int) (16 * dp), (int) (16 * dp));
@@ -216,6 +210,48 @@ public class MainActivity extends Activity {
         receive(intent);
     }
 
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config); // a turn of the phone doesn't restart the activity
+        arrange();
+        if (panel != null) panel.place();
+        if (editor != null) editor.arrange();
+    }
+
+    /** Upright: three rows above the gear. Wide: one or two low rows beside it, clear of the lyrics. */
+    private void arrange() {
+        Configuration config = getResources().getConfiguration();
+        boolean wide = config.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        float dp = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < bar.getChildCount(); i++) ((ViewGroup) bar.getChildAt(i)).removeAllViews();
+        bar.removeAllViews();
+        int next = 0;
+        for (int n : !wide ? new int[]{4, 3, 3} : config.screenWidthDp >= 720 ? new int[]{10} : new int[]{5, 5}) {
+            LinearLayout row = new LinearLayout(this);
+            row.setClipChildren(false);
+            for (int i = 0; i < n; i++) {
+                TextView b = buttons.get(next++);
+                b.animate().cancel(); // it may have been flying to or from the old place
+                b.setTranslationX(0);
+                b.setTranslationY(0);
+                b.setScaleX(1);
+                b.setScaleY(1);
+                b.setAlpha(1);
+                b.setTextSize(wide ? 13 : 16);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, (int) ((wide ? 40 : 48) * dp), 1);
+                int gap = wide ? 4 : 6;
+                p.setMargins(gap, gap, gap, gap);
+                row.addView(b, p);
+            }
+            bar.addView(row);
+        }
+        if (!open) bar.setVisibility(View.INVISIBLE);
+        FrameLayout.LayoutParams above = (FrameLayout.LayoutParams) bar.getLayoutParams();
+        above.bottomMargin = (int) ((wide ? 30 : 80) * dp);
+        above.rightMargin = wide ? (int) (88 * dp) : 0; // the gear's corner
+        bar.setLayoutParams(above);
+    }
+
     /** Audio handed over by another app's "Open with" or "Share". */
     private void receive(Intent intent) {
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
@@ -254,12 +290,12 @@ public class MainActivity extends Activity {
         } catch (android.content.pm.PackageManager.NameNotFoundException impossible) {
             android.util.Log.w("Lyrics", impossible);
         }
-        new AlertDialog.Builder(this).setTitle("Lyrics " + version)
-                .setMessage("Lyrics from LRCLIB. Song details from Apple's iTunes Search API.\n\n"
-                        + "Song titles and artists are sent to those services. Audio is analyzed on "
-                        + "this phone and never uploaded. Lyrics you import or tap out are saved by "
-                        + "the app.")
-                .setPositiveButton("OK", null).show();
+        Sheet s = panel("Lyrics " + version);
+        s.note("Lyrics from LRCLIB. Song details from Apple's iTunes Search API.\n\n"
+                + "Song titles and artists are sent to those services. Audio is analyzed on "
+                + "this phone and never uploaded. Lyrics you import or tap out are saved by "
+                + "the app.");
+        s.show();
     }
 
     @Override
@@ -269,7 +305,8 @@ public class MainActivity extends Activity {
         if (!follow && getPreferences(MODE_PRIVATE).getBoolean("follow", false)) startFollowing();
     }
 
-    private void button(LinearLayout row, String label, final int action) {
+    /** Makes a button of the bar; arrange() gives it its place. */
+    private void button(String label, final int action) {
         TextView b = new TextView(this);
         b.setText(label);
         b.setTextSize(16);
@@ -284,10 +321,6 @@ public class MainActivity extends Activity {
                 act(action);
             }
         });
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,
-                (int) (48 * getResources().getDisplayMetrics().density), 1);
-        p.setMargins(6, 6, 6, 6);
-        row.addView(b, p);
     }
 
     /** Puts the song's look, or the palette fixed with the Theme button, on the page and the buttons. */
@@ -488,8 +521,9 @@ public class MainActivity extends Activity {
         final EditText box = new EditText(this);
         box.setHint("one line of the song per row");
         box.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        box.setMinLines(6);
-        box.setMaxLines(12);
+        boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        box.setMinLines(wide ? 3 : 6); // leaves the dialog's buttons on a low screen
+        box.setMaxLines(wide ? 5 : 12);
         box.setGravity(Gravity.TOP);
         box.setText(have);
         final String song = songName();
@@ -590,70 +624,70 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Puts one panel on screen at a time. */
+    /** Puts one panel on screen at a time, with the buttons out of its way. */
     private Sheet panel(String heading) {
         if (panel != null) panel.close();
+        setOpen(false);
         panel = new Sheet(this, heading, mode == 0 ? songLook : Look.classic(mode - 1));
         return panel;
     }
 
-    private String themeLabel() {
-        return "Theme: " + (mode > 0 ? Look.CLASSIC[mode - 1]
-                : songLook.name.length() > 0 ? "Auto \u00b7 " + songLook.name : "Auto, follows the song");
+    private String themeName() {
+        return mode > 0 ? Look.CLASSIC[mode - 1]
+                : songLook.name.length() > 0 ? "Auto \u00b7 " + songLook.name : "Auto";
     }
 
-    private String offsetLabel(String step) {
-        return "Lyrics " + step + String.format(Locale.US, "   (now %+.1fs)", view.offset);
+    private String offsetText() {
+        return String.format(Locale.US, view.offset == 0 ? "%.1fs" : "%+.1fs", view.offset);
+    }
+
+    private static String onOff(boolean on) {
+        return on ? "On" : "Off";
     }
 
     private void settings() {
         final Sheet s = panel("Settings");
-        final TextView[] sync = new TextView[2];
-        for (int i = 0; i < 2; i++) {
-            final float by = i == 0 ? -0.1f : 0.1f;
-            sync[i] = s.row(offsetLabel(i == 0 ? "\u22120.1s" : "+0.1s"), new Sheet.Pick() {
-                public void picked(TextView row) {
-                    view.nudge(by);
-                    view.invalidate();
-                    sync[0].setText(offsetLabel("\u22120.1s"));
-                    sync[1].setText(offsetLabel("+0.1s"));
-                }
-            });
-        }
-        s.row(themeLabel(), new Sheet.Pick() {
-            public void picked(TextView row) {
+        s.stepper("Lyrics sync", "+ if the words are late", offsetText(), new Sheet.Step() {
+            public String step(int by) {
+                view.nudge(by == 0 ? -view.offset : by * 0.1f);
+                view.invalidate();
+                return offsetText();
+            }
+        });
+        s.option("Theme", themeName(), new Sheet.Pick() {
+            public void picked(TextView value) {
                 mode = (mode + 1) % (Look.CLASSIC.length + 1);
                 getPreferences(MODE_PRIVATE).edit().putInt("look", mode).apply();
                 dress();
-                row.setText(themeLabel());
+                value.setText(themeName());
             }
         });
-        s.row(view.clean ? "Effects: off" : "Effects: on", new Sheet.Pick() {
-            public void picked(TextView row) {
+        s.option("Effects", onOff(!view.clean), new Sheet.Pick() {
+            public void picked(TextView value) {
                 view.clean = !view.clean;
                 getPreferences(MODE_PRIVATE).edit().putBoolean("clean", view.clean).apply();
-                row.setText(view.clean ? "Effects: off" : "Effects: on");
+                value.setText(onOff(!view.clean));
                 view.invalidate();
             }
         });
-        s.row(view.immersive ? "Immersive: on" : "Immersive: off", new Sheet.Pick() {
-            public void picked(TextView row) {
+        s.option("Immersive camera", onOff(view.immersive), new Sheet.Pick() {
+            public void picked(TextView value) {
                 view.immersive = !view.immersive;
                 getPreferences(MODE_PRIVATE).edit().putBoolean("immersive", view.immersive).apply();
-                row.setText(view.immersive ? "Immersive: on" : "Immersive: off");
+                value.setText(onOff(view.immersive));
                 view.invalidate();
             }
         });
-        s.row(TURNS[turn], new Sheet.Pick() {
-            public void picked(TextView row) {
+        s.option("Screen", TURNS[turn], new Sheet.Pick() {
+            public void picked(TextView value) {
                 turn = (turn + 1) % SIDES.length;
                 getPreferences(MODE_PRIVATE).edit().putInt("turn", turn).apply();
-                row.setText(TURNS[turn]);
+                value.setText(TURNS[turn]);
                 setRequestedOrientation(SIDES[turn]);
             }
         });
-        s.row("About", new Sheet.Pick() {
-            public void picked(TextView row) {
+        s.option("About", "\u203a", new Sheet.Pick() {
+            public void picked(TextView value) {
                 s.close();
                 about();
             }
@@ -925,38 +959,45 @@ public class MainActivity extends Activity {
             return;
         }
         String[] kind = {"no lyrics", "plain", "line synced", "word by word"};
-        String[] names = new String[found.length()];
-        for (int i = 0; i < names.length; i++) {
-            JSONObject o = found.optJSONObject(i);
+        final Sheet sheet = panel("Search results");
+        for (int i = 0; i < found.length(); i++) {
+            final JSONObject o = found.optJSONObject(i);
+            if (o == null) continue;
             int s = o.optInt("duration");
-            names[i] = o.optString("trackName") + " - " + o.optString("artistName")
-                    + "\n" + kind[Lrclib.level(o)] + " · " + String.format(Locale.US, "%d:%02d", s / 60, s % 60);
+            sheet.row(o.optString("trackName") + " - " + o.optString("artistName")
+                    + "\n" + kind[Lrclib.level(o)] + " · " + String.format(Locale.US, "%d:%02d", s / 60, s % 60),
+                    new Sheet.Pick() {
+                        public void picked(TextView row) {
+                            sheet.close();
+                            take(o);
+                        }
+                    });
         }
-        new AlertDialog.Builder(this).setItems(names, new DialogInterface.OnClickListener() {
-            public void onClick(DialogInterface dialog, int which) {
-                JSONObject o = found.optJSONObject(which);
-                Song song = new Song();
-                song.title = o.optString("trackName");
-                song.artist = o.optString("artistName");
-                song.lyrics = Lrclib.lyrics(o);
-                // a hand-picked result beats whatever is still being looked up, and is remembered
-                String mineKey = songKey();
-                if (mineKey != null) view.mine.forget(mineKey); // the newer choice wins
-                lookup++;
-                onScreen = null;
-                view.chosen = view.loads;
-                if (follow && current != null && Lrclib.level(o) > 0)
-                    store.keep(current, new Lrclib.Hit(song.lyrics, Lrclib.level(o), current.seconds));
-                boolean preview = view.player == null && !follow;
-                if (preview) stylist.song(song.artist, song.title,
-                        o.isNull("albumName") ? "" : o.optString("albumName"), "", null);
-                song.fill(view, preview ? (float) o.optDouble("duration", 240) : view.length);
-                if (preview) {
-                    view.tune(song.artist, song.title);
-                    view.restart();
-                }
-            }
-        }).show();
+        sheet.show();
+    }
+
+    /** Puts a search result picked by hand on screen. */
+    private void take(JSONObject o) {
+        Song song = new Song();
+        song.title = o.optString("trackName");
+        song.artist = o.optString("artistName");
+        song.lyrics = Lrclib.lyrics(o);
+        // a hand-picked result beats whatever is still being looked up, and is remembered
+        String mineKey = songKey();
+        if (mineKey != null) view.mine.forget(mineKey); // the newer choice wins
+        lookup++;
+        onScreen = null;
+        view.chosen = view.loads;
+        if (follow && current != null && Lrclib.level(o) > 0)
+            store.keep(current, new Lrclib.Hit(song.lyrics, Lrclib.level(o), current.seconds));
+        boolean preview = view.player == null && !follow;
+        if (preview) stylist.song(song.artist, song.title,
+                o.isNull("albumName") ? "" : o.optString("albumName"), "", null);
+        song.fill(view, preview ? (float) o.optDouble("duration", 240) : view.length);
+        if (preview) {
+            view.tune(song.artist, song.title);
+            view.restart();
+        }
     }
 
     @Override

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2
+
+### New
+
+- On a wide screen, Settings, Queue, Sync, search results and About open as a side panel instead of covering the screen.
+- On a wide screen, the control buttons sit in low rows beside the gear.
+- The tap-to-sync screen puts the words and the tap area side by side on a wide screen.
+- Compact Settings with a single −/+ control for lyric sync. Tap the value to reset it.
+
+### Fixed
+
+- Word-by-word lyrics made for a different edit of a song could replace timings that fit it.
+- A song length that a player sent late was ignored when looking up lyrics.
+- Word-by-word lyrics cached by older versions are looked up again.
+
 ## 1.1
 
 - Your own files pause when headphones are unplugged or another app takes the sound.

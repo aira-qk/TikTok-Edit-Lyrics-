@@ -44,6 +44,7 @@ final class LyricStore {
     private final HashMap<String, Long> retryAt = new HashMap<String, Long>(); // look-ahead waits until then
     private final HashMap<String, ArrayList<Listener>> waiting = new HashMap<String, ArrayList<Listener>>();
     private final HashSet<String> queued = new HashSet<String>(), running = new HashSet<String>();
+    private final HashMap<String, Ask> asked = new HashMap<String, Ask>(); // what get() last said of a song
     private volatile String wanted = "";
 
     static synchronized LyricStore of(Context c) {
@@ -75,6 +76,7 @@ final class LyricStore {
             ArrayList<Listener> l = waiting.get(ask.key);
             if (l == null) waiting.put(ask.key, l = new ArrayList<Listener>());
             l.add(listener);
+            asked.put(ask.key, ask);
         }
         urgent.execute(new Runnable() {
             public void run() { load(ask, true); }
@@ -99,6 +101,7 @@ final class LyricStore {
             if (!now) queued.remove(ask.key);
             else if (!ask.key.equals(wanted)) { // skipped past before we got to it
                 waiting.remove(ask.key);
+                asked.remove(ask.key);
                 return;
             }
             if (!running.add(ask.key)) return; // the other lane has it and will answer
@@ -119,11 +122,27 @@ final class LyricStore {
                 SystemClock.sleep(Math.max(attempt * 1500L, Lrclib.quietFor()));
             }
         }
+        Ask again = null;
         synchronized (this) {
             running.remove(ask.key);
-            if (hit == null) retryAt.put(ask.key, System.currentTimeMillis() + (failed ? FAIL_MS : MISS_MS));
+            Ask late = asked.get(ask.key);
+            // players often send the running time, or correct it, while the lookup is under way
+            if (late != null && late != ask && late.seconds > 0 && hit != null && !fits(hit, late.seconds)
+                    && Math.abs(late.seconds - ask.seconds) > Match.SAME_EDIT) {
+                again = late;
+            } else {
+                asked.remove(ask.key);
+                if (hit == null) retryAt.put(ask.key, System.currentTimeMillis() + (failed ? FAIL_MS : MISS_MS));
+            }
         }
-        tell(ask.key, hit, true, failed);
+        if (again != null) load(again, true);
+        else tell(ask.key, hit, true, failed);
+    }
+
+    /** Whether these timings were made for a song this long; untimed lyrics fit any. */
+    private static boolean fits(Lrclib.Hit hit, float seconds) {
+        return hit.level < 2 || seconds <= 0 || hit.seconds <= 0
+                || Math.abs(hit.seconds - seconds) <= Match.SAME_EDIT;
     }
 
     private void tell(String key, final Lrclib.Hit hit, final boolean done, final boolean failed) {
@@ -147,9 +166,7 @@ final class LyricStore {
             if (hit != null) memory.put(ask.key, hit);
         }
         // timings made for a different edit of the song are no use
-        if (hit == null || hit.level >= 2 && ask.seconds > 0 && hit.seconds > 0
-                && Math.abs(hit.seconds - ask.seconds) > 4) return null;
-        return hit;
+        return hit == null || !fits(hit, ask.seconds) ? null : hit;
     }
 
     synchronized void keep(Ask ask, Lrclib.Hit hit) {
@@ -157,7 +174,8 @@ final class LyricStore {
         memory.put(ask.key, kept);
         retryAt.remove(ask.key);
         try {
-            DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file(ask.key))));
+            DataOutputStream out = new DataOutputStream(
+                    new BufferedOutputStream(new FileOutputStream(file(ask.key, ".v2"))));
             try {
                 byte[] text = kept.lyrics.getBytes("UTF-8");
                 out.writeUTF(ask.key);
@@ -173,12 +191,19 @@ final class LyricStore {
         }
     }
 
-    private File file(String key) {
-        return new File(dir, Integer.toHexString(key.hashCode()) + ".bin");
+    private File file(String key, String kind) {
+        return new File(dir, Integer.toHexString(key.hashCode()) + kind);
     }
 
     private Lrclib.Hit read(String key) {
-        File f = file(key);
+        Lrclib.Hit hit = read(file(key, ".v2"), key);
+        if (hit != null) return hit;
+        // word timings kept by older versions can belong to another edit: look those up again
+        hit = read(file(key, ".bin"), key);
+        return hit != null && hit.level < 3 ? hit : null;
+    }
+
+    private Lrclib.Hit read(File f, String key) {
         if (!f.isFile()) return null;
         try {
             DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(f)));
