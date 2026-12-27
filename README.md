@@ -139,6 +139,8 @@ Run the unit tests with the **Test app** task.
 
 ## 🙏 Credits
 
+**Main source: [Claude](https://claude.ai), by Anthropic.** This app would not have been built without Claude. Its creator has no coding knowledge and worked purely from imagination.
+
 Lyrics from [LRCLIB](https://lrclib.net). Song details from Apple's iTunes Search API.
 
 Tested with [Mochy Music](https://github.com/realidkroo/mochy-music) by realidkroo, an open-source music player for Android.
