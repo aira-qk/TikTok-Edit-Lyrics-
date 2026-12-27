@@ -52,7 +52,7 @@ Lyrics was made because of the edits going around on TikTok, where song lyrics a
 
 Lyrics isn't tied to one player. It finds music apps through Android's media sessions and media notifications, so it can detect other players that use them.
 
-> **Tested so far:** version 1.3 has only been tested with **Mochy**, a universal music player. Other players haven't been tested yet.
+> **Tested so far:** version 1.3 has only been tested with **[Mochy](https://github.com/realidkroo/mochy-music)**, a universal music player. Other players haven't been tested yet.
 
 ## 🚀 Getting started
 
@@ -140,3 +140,5 @@ Run the unit tests with the **Test app** task.
 ## 🙏 Credits
 
 Lyrics from [LRCLIB](https://lrclib.net). Song details from Apple's iTunes Search API.
+
+Tested with [Mochy Music](https://github.com/realidkroo/mochy-music) by realidkroo, an open-source music player for Android.
