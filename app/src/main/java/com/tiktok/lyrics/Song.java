@@ -446,6 +446,7 @@ final class Song {
     }
 
     void fill(LyricView v, float duration) {
+        v.song = this;
         ArrayList<Row> rows = rows(duration);
         boolean sung = false;
         for (Row r : rows) sung |= r.body.replaceAll("<[^>]*>", "").trim().length() > 0;

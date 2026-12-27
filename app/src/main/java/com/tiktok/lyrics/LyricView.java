@@ -74,6 +74,8 @@ public class LyricView extends View {
     int loads;
     int chosen = -1;   // the load whose lyrics were picked by hand
     boolean searching; // the current file's lyrics are still being looked up
+    Song song;         // what the page was written from, null while it shows the opening script
+    final Mine mine;   // lyrics the user imported or tapped out
     private static final int LYRICS_WAIT_MS = 4000;
 
     /** Told when a picked file has been read, so the screen can be dressed for it. */
@@ -123,6 +125,7 @@ public class LyricView extends View {
         try { face = Typeface.createFromAsset(c.getAssets(), "font.ttf"); } catch (Exception e) { }
         p.setTypeface(Typeface.create(face, Typeface.BOLD));
         cache = new TextCache(p.getTypeface());
+        mine = new Mine(new File(c.getFilesDir(), "mine"));
         load(c);
     }
 
@@ -332,6 +335,12 @@ public class LyricView extends View {
         if (tuned != null) offsets().edit().putFloat(tuned, offset).apply();
     }
 
+    /** New timings are absolute, so a nudge made for the old ones goes. */
+    void resync() {
+        offset = 0;
+        if (tuned != null) offsets().edit().remove(tuned).apply();
+    }
+
     private SharedPreferences offsets() {
         return getContext().getSharedPreferences("offsets", Context.MODE_PRIVATE);
     }
@@ -421,6 +430,13 @@ public class LyricView extends View {
                 play(copy, song);
             }
         };
+        String own = song.title.equals("track") ? null : mine.load(Match.cacheKey(song.artist, song.title));
+        if (own != null) { // imported or tapped out by the user: nothing outranks it
+            song.lyrics = own;
+            searching = false;
+            start.run();
+            return;
+        }
         int have = LyricStore.level(song.lyrics);
         searching = have < 3 && !song.title.equals("track");
         if (searching) {

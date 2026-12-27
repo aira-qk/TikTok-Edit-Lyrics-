@@ -15,10 +15,13 @@ import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
+import android.text.InputType;
 import android.view.*;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.*;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.util.*;
 import org.json.*;
 
@@ -49,6 +52,10 @@ public class MainActivity extends Activity {
 
     private Gear gear;
     private Sheet panel; // the panel on screen, if any
+    private TapSync editor; // the tap-along screen while it is open
+    private String tapping = "", askedSong = "", askedKey; // the song those were opened for
+    private static final int MINE = 9;              // foundLevel of the user's own lyrics
+    private static final int LYRICS_LIMIT = 1 << 20; // bytes; a .lrc is a few thousand
     private int turn; // which of SIDES the screen is held to
     private static final String[] TURNS = {"Screen: auto", "Screen: tall", "Screen: wide"};
     private static final int[] SIDES = {android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
@@ -108,7 +115,7 @@ public class MainActivity extends Activity {
         });
         view.done = new MediaPlayer.OnCompletionListener() {
             public void onCompletion(MediaPlayer mp) {
-                if (list.size() > 1) act(3);
+                if (list.size() > 1 && editor == null) act(3);
             }
         };
 
@@ -124,7 +131,7 @@ public class MainActivity extends Activity {
         bar.setClipToPadding(false);
         LinearLayout top = new LinearLayout(this), middle = new LinearLayout(this),
                 low = new LinearLayout(this);
-        String[] names = {"⏮", "⏯", "⏹", "⏭", "Open", "Search", "Apps", "Queue", "Settings"};
+        String[] names = {"⏮", "⏯", "⏹", "⏭", "Open", "Search", "Apps", "Queue", "Settings", "Sync"};
         for (int i = 0; i < names.length; i++) button(i < 4 ? top : i < 7 ? middle : low, names[i], i);
         for (LinearLayout row : new LinearLayout[]{top, middle, low}) {
             row.setClipChildren(false);
@@ -329,7 +336,195 @@ public class MainActivity extends Activity {
             else fileQueue();
         } else if (action == 8) {
             settings();
+        } else if (action == 9) {
+            syncMenu();
         }
+    }
+
+    // ---- the user's own lyrics ----
+
+    private boolean haveSong() {
+        return follow ? current != null : view.player != null && view.song != null;
+    }
+
+    /** What lyrics are saved under; null when the song has no name to go by. */
+    private String songKey() {
+        if (!haveSong()) return null;
+        if (follow) return current.key;
+        return view.song.title.equals("track") ? null : Match.cacheKey(view.song.artist, view.song.title);
+    }
+
+    /** Changes when another song takes the screen; empty when there is none. */
+    private String songName() {
+        if (!haveSong()) return "";
+        return follow ? current.key : "file " + view.loads;
+    }
+
+    /** Puts the user's own lyrics on the song that is playing, and keeps them for next time. */
+    private void useLyrics(String lrc) {
+        if (!haveSong()) return;
+        String key = songKey();
+        if (key != null && !view.mine.save(key, lrc)) toast("Couldn't save the lyrics on this phone");
+        view.resync();
+        if (follow) {
+            lookup++; // whatever is still being looked up is out of date
+            onScreen = new Song();
+            onScreen.title = current.title;
+            if (current.artist.length() > 0) onScreen.artist = current.artist;
+            found = lrc;
+            foundLevel = MINE;
+            draw();
+        } else {
+            view.chosen = view.loads;
+            Song song = new Song();
+            song.title = view.song.title;
+            song.artist = view.song.artist;
+            song.lyrics = lrc;
+            song.fill(view, view.player.getDuration() / 1000f);
+        }
+        view.invalidate();
+    }
+
+    private void syncMenu() {
+        if (!haveSong()) {
+            toast("Open or play a song first");
+            return;
+        }
+        final String key = songKey();
+        final Sheet s = panel("Sync lyrics");
+        s.row("Tap out the timings", new Sheet.Pick() {
+            public void picked(TextView row) {
+                s.close();
+                askLines();
+            }
+        });
+        s.row("Import a .lrc file", new Sheet.Pick() {
+            public void picked(TextView row) {
+                s.close();
+                pickLyrics();
+            }
+        });
+        if (key != null && view.mine.load(key) != null)
+            s.row("Forget my lyrics for this song", new Sheet.Pick() {
+                public void picked(TextView row) {
+                    s.close();
+                    view.mine.forget(key);
+                    if (!key.equals(songKey())) return;
+                    if (follow) track = ""; // looked up again at the next scan
+                    else view.audio(list.get(index));
+                }
+            });
+        s.show();
+    }
+
+    private void askLines() {
+        if (!haveSong()) return;
+        StringBuilder have = new StringBuilder();
+        if (!Lrc.placeholder(view.song.lyrics))
+            for (String line : Lrc.lines(view.song.lyrics)) have.append(line).append('\n');
+        final EditText box = new EditText(this);
+        box.setHint("one line of the song per row");
+        box.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        box.setMinLines(6);
+        box.setMaxLines(12);
+        box.setGravity(Gravity.TOP);
+        box.setText(have);
+        final String song = songName();
+        new AlertDialog.Builder(this).setTitle("Check the lines").setView(box)
+                .setPositiveButton("Start tapping", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (song.equals(songName())) tapAlong(Lrc.lines(box.getText().toString()));
+                        else toast("The song changed");
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void tapAlong(List<String> lines) {
+        if (lines.isEmpty()) {
+            toast("Type or paste the lyrics first");
+            return;
+        }
+        hide.run();
+        tapping = songName();
+        editor = new TapSync(this, lines, new TapSync.Player() {
+            public float now() { return view.now(); }
+            public void restart() { restartSong(); }
+            public void playPause() { act(1); }
+            public void save(String lrc) {
+                if (tapping.equals(songName())) useLyrics(lrc);
+                else toast("The song changed, nothing saved");
+            }
+            public void closed() { editor = null; }
+        });
+        editor.show();
+        restartSong();
+    }
+
+    private void restartSong() {
+        if (!follow) view.restart();
+        else if (remote != null) {
+            remote.getTransportControls().seekTo(0);
+            remote.getTransportControls().play();
+        } else toast("This player can't be controlled: start the song over in it");
+    }
+
+    private void pickLyrics() {
+        askedSong = songName();
+        askedKey = songKey();
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*"); // .lrc has no agreed MIME type
+        startActivityForResult(pick, 2);
+    }
+
+    private interface TextRead {
+        /** null when the file could not be read or holds no lyrics. */
+        void read(String text);
+    }
+
+    private void readLyrics(final Uri uri, final TextRead then) {
+        new Thread(new Runnable() {
+            public void run() {
+                String text = null;
+                try {
+                    InputStream in = getContentResolver().openInputStream(uri);
+                    try {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        for (int n; out.size() <= LYRICS_LIMIT && (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                        if (out.size() <= LYRICS_LIMIT) text = Lrc.decode(out.toByteArray());
+                    } finally {
+                        in.close();
+                    }
+                } catch (Exception e) {
+                    android.util.Log.w("Lyrics", "lyrics file: " + e);
+                }
+                final String read = text != null && Lrc.usable(text) ? text : null;
+                ui.post(new Runnable() {
+                    public void run() {
+                        if (!isFinishing()) then.read(read);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void imported(Uri uri) {
+        readLyrics(uri, new TextRead() {
+            public void read(String lrc) {
+                if (lrc == null) {
+                    toast("That file has no lyrics in it");
+                } else if (askedSong.length() > 0 && askedSong.equals(songName())) {
+                    useLyrics(lrc);
+                    toast("Lyrics imported");
+                } else if (askedKey != null && view.mine.save(askedKey, lrc)) {
+                    toast("Saved for the song you imported it for");
+                } else {
+                    toast("The song changed: import it again");
+                }
+            }
+        });
     }
 
     /** Puts one panel on screen at a time. */
@@ -532,6 +727,10 @@ public class MainActivity extends Activity {
             show(song);
         }
         if (now.line != null) hear(now.line);
+        if (editor != null && !tapping.equals(songName())) {
+            editor.close();
+            toast("The song changed, tapping stopped");
+        }
     }
 
     /** The player put a new lyric line into the title. */
@@ -578,6 +777,13 @@ public class MainActivity extends Activity {
         onScreen = new Song();
         onScreen.title = ask.title;
         if (ask.artist.length() > 0) onScreen.artist = ask.artist;
+        String own = view.mine.load(ask.key);
+        if (own != null) { // imported or tapped out: no need to ask anyone
+            found = own;
+            foundLevel = MINE;
+            draw();
+            return;
+        }
         found = "[00:00.50]searching lrclib";
         foundLevel = -1;
         draw();
@@ -664,6 +870,8 @@ public class MainActivity extends Activity {
                 song.artist = o.optString("artistName");
                 song.lyrics = Lrclib.lyrics(o);
                 // a hand-picked result beats whatever is still being looked up, and is remembered
+                String mineKey = songKey();
+                if (mineKey != null) view.mine.forget(mineKey); // the newer choice wins
                 lookup++;
                 onScreen = null;
                 view.chosen = view.loads;
@@ -683,6 +891,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
+        if (request == 2 && result == RESULT_OK && data != null && data.getData() != null)
+            imported(data.getData());
         if (request != 1 || result != RESULT_OK || data == null) return;
         list.clear();
         ClipData many = data.getClipData();
@@ -716,6 +926,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (panel != null) panel.close();
+        if (editor != null) editor.close();
         players.stop();
         follow = false;
         ui.removeCallbacksAndMessages(null);
