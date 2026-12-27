@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1
+
+- Your own files pause when headphones are unplugged or another app takes the sound.
+- Open audio files in Lyrics from other apps with **Open with** or **Share**.
+- New About screen in Settings.
+
 ## 1.0
 
 First release.

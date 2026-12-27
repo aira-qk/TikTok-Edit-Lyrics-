@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
     private boolean follow;
     private MediaController remote;
     private Players players;
+    private AudioGuard guard;
     private LyricStore store;
     private String track = "", app = "";
     private float trackSeconds;
@@ -119,6 +120,15 @@ public class MainActivity extends Activity {
             }
         };
 
+        guard = new AudioGuard(this, new Runnable() {
+            public void run() {
+                if (!follow && view.player != null && view.pausedAt < 0) view.toggle();
+            }
+        });
+        view.sounding = new Runnable() {
+            public void run() { if (!guard.start()) guard.pause.run(); }
+        };
+
         view.clean = getPreferences(MODE_PRIVATE).getBoolean("clean", false);
         view.immersive = getPreferences(MODE_PRIVATE).getBoolean("immersive", true);
         turn = getPreferences(MODE_PRIVATE).getInt("turn", 0);
@@ -197,6 +207,59 @@ public class MainActivity extends Activity {
             }
         });
         reveal();
+        if (savedInstanceState == null) receive(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        receive(intent);
+    }
+
+    /** Audio handed over by another app's "Open with" or "Share". */
+    private void receive(Intent intent) {
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        ArrayList<Uri> sent = new ArrayList<Uri>();
+        String action = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(action)) sent.add(intent.getData());
+        else if (Intent.ACTION_SEND.equals(action))
+            sent.add((Uri) intent.getParcelableExtra(Intent.EXTRA_STREAM));
+        else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ArrayList<Uri> all = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (all != null) sent.addAll(all);
+        }
+        ArrayList<Uri> files = new ArrayList<Uri>();
+        for (Uri uri : sent)
+            if (uri != null && "content".equals(uri.getScheme())) files.add(uri);
+        if (files.isEmpty()) return;
+        if (editor != null) editor.close();
+        if (panel != null) panel.close();
+        remember(false);
+        stopFollowing();
+        openFiles(files);
+    }
+
+    private void openFiles(List<Uri> files) {
+        list.clear();
+        list.addAll(files);
+        index = 0;
+        view.audio(list.get(0));
+        preload();
+    }
+
+    private void about() {
+        String version = "";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException impossible) {
+            android.util.Log.w("Lyrics", impossible);
+        }
+        new AlertDialog.Builder(this).setTitle("Lyrics " + version)
+                .setMessage("Lyrics from LRCLIB. Song details from Apple's iTunes Search API.\n\n"
+                        + "Song titles and artists are sent to those services. Audio is analyzed on "
+                        + "this phone and never uploaded. Lyrics you import or tap out are saved by "
+                        + "the app.")
+                .setPositiveButton("OK", null).show();
     }
 
     @Override
@@ -589,6 +652,12 @@ public class MainActivity extends Activity {
                 setRequestedOrientation(SIDES[turn]);
             }
         });
+        s.row("About", new Sheet.Pick() {
+            public void picked(TextView row) {
+                s.close();
+                about();
+            }
+        });
         s.show();
     }
 
@@ -686,6 +755,7 @@ public class MainActivity extends Activity {
         view.release();
         view.loads++;
         view.pausedAt = -1;
+        guard.stop(); // the followed player needs the sound
         follow = true;
         track = app = "";
         view.untune();
@@ -894,14 +964,12 @@ public class MainActivity extends Activity {
         if (request == 2 && result == RESULT_OK && data != null && data.getData() != null)
             imported(data.getData());
         if (request != 1 || result != RESULT_OK || data == null) return;
-        list.clear();
+        ArrayList<Uri> picked = new ArrayList<Uri>();
         ClipData many = data.getClipData();
         if (many != null)
-            for (int i = 0; i < many.getItemCount(); i++) list.add(many.getItemAt(i).getUri());
-        else list.add(data.getData());
-        index = 0;
-        view.audio(list.get(0));
-        preload();
+            for (int i = 0; i < many.getItemCount(); i++) picked.add(many.getItemAt(i).getUri());
+        else picked.add(data.getData());
+        openFiles(picked);
     }
 
     @Override
@@ -920,6 +988,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         view.ear.close();
+        guard.stop();
         super.onStop();
     }
 

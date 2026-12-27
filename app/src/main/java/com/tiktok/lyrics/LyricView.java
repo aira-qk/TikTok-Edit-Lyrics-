@@ -56,6 +56,7 @@ public class LyricView extends View {
     private String meter = "measuring...";
     private boolean scrubbing;
     MediaPlayer player;
+    Runnable sounding; // the file player has just started
     long base = SystemClock.uptimeMillis();
     float pausedAt = -1, offset;
     private String tuned; // the song the offset is saved under; null when it isn't saved
@@ -307,7 +308,7 @@ public class LyricView extends View {
         } else {
             base = SystemClock.uptimeMillis() - (long) (pausedAt * 1000);
             pausedAt = -1;
-            if (player != null) player.start();
+            if (player != null) { player.start(); if (sounding != null) sounding.run(); }
         }
         invalidate();
     }
@@ -315,7 +316,7 @@ public class LyricView extends View {
     void restart() {
         base = SystemClock.uptimeMillis();
         pausedAt = -1;
-        if (player != null) { player.seekTo(0); player.start(); }
+        if (player != null) { player.seekTo(0); player.start(); if (sounding != null) sounding.run(); }
         invalidate();
     }
 
