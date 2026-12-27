@@ -1,6 +1,7 @@
 package com.tiktok.lyrics;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.graphics.*;
 import android.media.MediaMetadataRetriever;
@@ -57,6 +58,7 @@ public class LyricView extends View {
     MediaPlayer player;
     long base = SystemClock.uptimeMillis();
     float pausedAt = -1, offset;
+    private String tuned; // the song the offset is saved under; null when it isn't saved
     android.media.session.PlaybackState state; // set while following another app
     final Rig rig = new Rig();
     final Ear ear; // hears the sound the lights move to
@@ -311,8 +313,32 @@ public class LyricView extends View {
         invalidate();
     }
 
+    /** Brings back the sync nudge saved for this song; one never nudged starts at zero. */
+    void tune(String artist, String title) {
+        // "track" stands in for a file with nothing to name it by
+        tuned = title.equals("track") ? null : Match.cacheKey(artist, title);
+        offset = tuned == null ? 0 : offsets().getFloat(tuned, 0);
+    }
+
+    /** Between songs: no nudge, and nothing to save one under. */
+    void untune() {
+        tuned = null;
+        offset = 0;
+    }
+
+    /** Moves the lyrics against the sound and remembers it for this song. */
+    void nudge(float by) {
+        offset = Math.round((offset + by) * 10) / 10f; // whole tenths, so it returns to exactly zero
+        if (tuned != null) offsets().edit().putFloat(tuned, offset).apply();
+    }
+
+    private SharedPreferences offsets() {
+        return getContext().getSharedPreferences("offsets", Context.MODE_PRIVATE);
+    }
+
     void audio(final Uri uri) {
         release();
+        untune();
         final int ticket = ++loads;
         new Thread(new Runnable() {
             public void run() {
@@ -436,6 +462,7 @@ public class LyricView extends View {
             return;
         }
         player.setOnCompletionListener(done);
+        tune(song.artist, song.title);
         if (chosen != loads) { // a hand-picked result stays on screen
             Song shown = song;
             if (song.lyrics.length() == 0 && searching) {

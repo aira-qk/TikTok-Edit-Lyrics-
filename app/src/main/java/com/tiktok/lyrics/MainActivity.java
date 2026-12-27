@@ -347,7 +347,7 @@ public class MainActivity extends Activity {
             buttons.get(10).setText(view.clean ? "Effects: off" : "Effects: on");
             view.invalidate();
         } else {
-            view.offset += action == 7 ? -0.1f : 0.1f;
+            view.nudge(action == 7 ? -0.1f : 0.1f);
             toast(String.format(Locale.US, "Lyrics offset %+.1fs", view.offset));
         }
     }
@@ -383,6 +383,7 @@ public class MainActivity extends Activity {
         view.pausedAt = -1;
         follow = true;
         track = app = "";
+        view.untune();
         view.invalidate();
         return true;
     }
@@ -462,6 +463,7 @@ public class MainActivity extends Activity {
             lastLine = "";
         }
         current = ask;
+        view.tune(ask.artist, ask.title);
         final int mine = ++lookup;
         onScreen = new Song();
         onScreen.title = ask.title;
@@ -561,7 +563,10 @@ public class MainActivity extends Activity {
                 if (preview) stylist.song(song.artist, song.title,
                         o.isNull("albumName") ? "" : o.optString("albumName"), "", null);
                 song.fill(view, preview ? (float) o.optDouble("duration", 240) : view.length);
-                if (preview) view.restart();
+                if (preview) {
+                    view.tune(song.artist, song.title);
+                    view.restart();
+                }
             }
         }).show();
     }
