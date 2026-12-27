@@ -1,0 +1,28 @@
+# Hand picked looks. Anything not listed takes its colours from the cover art, then from the genre.
+# artist | album (or * for the rest of that artist) | effect | background glow verse chorus bridge build-up outro
+# effects: notes petals ash confetti clouds bubbles embers rain stars hearts butterflies bars
+
+My Chemical Romance | I Brought You My Bullets | rain | 090505 5A1414 DCD4CC F0525A B4AAAA FF7A68 F0E8E0
+My Chemical Romance | Three Cheers for Sweet Revenge | petals | 0F0204 7A0A1C F4465C FF3B3B D6607E FF6A48 F4D6DA
+My Chemical Romance | The Black Parade | ash | 050505 4A4A52 E6E6E6 FFFFFF A4A8B2 CDCDD3 BCC0CA
+My Chemical Romance | Danger Days | confetti | 0B0714 B01568 FFE500 FF4DA6 22D3EE FF8A2A B4F25A
+My Chemical Romance | * | petals | 0C0203 6A0A14 F4505A FF4048 C4C4CA FF7462 F2E8E8
+
+Pierce the Veil | A Flair for the Dramatic | stars | 040814 14327A 6FB4FF 9FD8FF 9AA6FF 5CC8F0 DCEEFF
+Pierce the Veil | Selfish Machines | bubbles | 03101A 0E5A7A 4FD0F0 8FE3FF 7AA2FF 5AF0E0 D8F6FF
+Pierce the Veil | Collide with the Sky | clouds | 061222 2A6FC0 7CC8FF B8E4FF 74A0FF 9AD4F5 EAF6FF
+Pierce the Veil | Misadventures | rain | 04101C 175C8C 5CC6FF A6E6FF 86A8FF 4FE0E8 D6ECFF
+Pierce the Veil | The Jaws of Life | bubbles | 050B14 1F4668 8AB8E8 C2DEFF 7EA2E0 7FD0E8 E2EEF8
+Pierce the Veil | * | clouds | 040C1A 1A4E9A 66BFFF A8DEFF 7A9AFF 52D6F2 E0F2FF
+
+Paramore | Riot! | embers | 140801 B84400 FF8A1F FFB828 FF6A4A FFD23F FFF1DC
+Paramore | Brand New Eyes | butterflies | 100B06 8A5A24 F2C27A FF9A48 9CC8B8 E8D07A F4EAD8
+Paramore | After Laughter | confetti | 0E0A18 2C8F8A FF8FB8 FFD25A 5FE0D0 FF9C6B FFE3F0
+Paramore | This Is Why | rain | 0C0B07 5E5A30 E6D3A3 E0925A A9BC7E D9B56A F0EBDD
+Paramore | * | stars | 120702 9A3A08 FF9436 FFC14D FF7A6A FFD766 FFEEDD
+
+Fall Out Boy | Mania | stars | 0D0616 5B1E9A C08CFF E478FF 8FA0FF FF8ADB EDE0FF
+Green Day | American Idiot | hearts | 0C0303 8A0A0A FF4A40 FFFFFF C8C8C8 FF7464 F0F0F0
+Twenty One Pilots | Blurryface | bars | 0C0404 6E0A0A FF524A FFFFFF B8B8BC FF7A60 F0E4E4
+Twenty One Pilots | Trench | rain | 0D0C02 6E6200 F5E13A FFF27A 9BB06A E8C21E F4F0C8
+Linkin Park | From Zero | bars | 100510 9A1E78 FF5CC8 FF8AD8 B48CFF FF7AA8 FFE0F4

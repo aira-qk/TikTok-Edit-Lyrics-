@@ -1,0 +1,56 @@
+file my_mashup.rs
+handle @ your.handle
+credits artist one · artist two
+length 37.5
+term ~/your.handle (93bpm) $ cargo run --mashup
+term   [gold] song one - artist one
+term   [cyan] song two - artist two
+term   author: @your.handle · 2 tracks synced · exit 0
+# fn <gold|cyan> <name> <Type>   |  line <chip>  |  <seconds> <text to type>
+# popup <from> <to> a|b|c        |  ^word^ = highlight box
+fn gold song_one Gold
+line artist one
+0.4 so_
+1.0 this_is_
+1.5 my_line
+1.8 ("
+2.2 type your 
+2.7 words 
+3.0 here");
+line artist one
+popup 4.7 5.7 right here|midnight_snack|late_bus()
+4.0 im_
+4.3 typing
+4.7 ("
+5.0 on 
+5.2 ^right 
+5.7 here^");
+fn cyan song_two Cyan
+line artist two
+6.8 let 
+7.0 words 
+7.7 = 
+9.9 go("
+11.0 right about 
+11.8 here?");
+line artist two
+13.8 assert!("
+14.2 your 
+14.7 own 
+17.0 line 
+17.7 goes 
+18.8 here");
+line artist two
+20.9 while 
+21.6 words(
+24.0 go, 
+24.9 "one 
+25.2 more 
+25.8 time?")
+line outro
+popup 30.7 31.5 see you soon|later_on|wave()
+28.0 return 
+28.5 last_
+28.9 line(
+31.2 "^see you 
+33.0 soon^");
