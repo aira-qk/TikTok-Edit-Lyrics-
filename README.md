@@ -1,0 +1,119 @@
+<div align="center">
+
+# 🎵 Lyrics
+
+**Your music, typed out live as Rust code.**
+
+![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+![Java](https://img.shields.io/badge/Java-8-ED8B00?logo=openjdk&logoColor=white)
+![Lyrics](https://img.shields.io/badge/lyrics-LRCLIB-6f42c1)
+![Built with CodeAssist](https://img.shields.io/badge/built%20with-CodeAssist-0078D4)
+
+</div>
+
+Lyrics turns whatever you're listening to into a code editor that writes itself: words appear in time with the music while a tilted 3D camera follows along.
+
+```rust
+#[verse(1)]
+fn paper_boats() -> Cyan {
+    println!("paper boats on the river");
+    let light = "we keep the light on";
+}
+
+#[chorus]
+fn hold_on() -> Gold {
+    self.stay();
+    return "all the way home";
+}
+```
+
+<div align="center"><sub>A taste of the style, with made-up lines</sub></div>
+
+## ✨ Features
+
+| Feature | What it does |
+|---|---|
+| 🎧 **Follows your music app** | Shows what's playing and controls it |
+| 📂 **Plays your own files** | MP3, FLAC, Ogg, M4A and WAV, including embedded lyrics |
+| ⏱️ **Timed lyrics** | From LRCLIB, word by word when available, cached and fetched ahead |
+| 🎨 **A look for every song** | Colors from cover art or genre, plus hand-picked album themes |
+| 🌸 **12 ambient effects** | Notes, petals, ash, confetti, clouds, bubbles, embers, rain, stars, hearts, butterflies, bars |
+| 💥 **Sound-reactive lights** | Pulses with the bass, mids and highs |
+| 🎭 **Mood camera** | Camera and light follow the feel of the song |
+| 🎯 **Per-song sync** | Nudge the timing once and it's remembered |
+
+## 🚀 Getting started
+
+1. Open the project in **CodeAssist** and run `assembleDebug`.
+2. Install the APK (Android 8.0 or newer).
+3. Allow the microphone permission so the lights can react. It reads the music being played, not your mic.
+4. Tap the ⚙️ gear, then pick one:
+   - **Apps** to follow your music app (asks for notification access)
+   - **Open** to choose audio files
+
+## 🕹️ Controls
+
+| Control | Action |
+|---|---|
+| Tap | Show or hide the gear |
+| Double tap | Play / pause |
+| Drag the bottom bar | Seek |
+| Long press | Frame rate meter |
+| ⏮ ⏯ ⏹ ⏭ | Playback |
+| Search | Find lyrics by hand |
+| −0.1s / +0.1s | Adjust sync for this song |
+| Theme | Auto, Midnight, Sunset, Matrix, Ice |
+| Effects / Immersive | Particles and flashes / mood camera |
+| Screen | Auto, tall or wide |
+
+## 🎨 Make it yours
+
+**Album themes:** add a line to `app/src/main/assets/looks.txt`.
+
+```text
+artist | album (or *) | effect | background glow verse chorus bridge build-up outro
+```
+
+**Opening screen:** edit `app/src/main/assets/script.txt` to change what shows before a song loads.
+
+## 🔧 Under the hood
+
+```mermaid
+flowchart TD
+    A[Music app] --> L[Lyrics]
+    F[Audio file] --> L
+    R[(LRCLIB)] --> L
+    L --> V[Live code and 3D camera]
+    M[Apple music search] --> V
+    S[Sound analysis] --> V
+```
+
+| Area | Classes |
+|---|---|
+| Screen and controls | `MainActivity`, `Gear` |
+| Drawing and camera | `LyricView`, `Rig`, `Fx`, `TextCache` |
+| Code styling | `Wrap`, `Rust` |
+| Lyrics | `Song`, `Lrclib`, `LyricStore`, `Match` |
+| Color and mood | `Look`, `Stylist`, `Emotion` |
+| Sound | `Ear`, `Beat` |
+| Other players | `Players`, `Listener` |
+
+Run the unit tests with the **Test app** task.
+
+## 🗺️ Ideas for later
+
+- [ ] Export 9:16 videos
+- [ ] Tap-to-sync editor and `.lrc` import
+- [ ] "Share to" and "Open with" support
+- [ ] Settings sheet and queue view
+- [ ] More code languages
+
+## 🔒 Privacy
+
+- Song titles and artists are sent to [LRCLIB](https://lrclib.net) for lyrics, and to Apple's music search for album, genre and cover art.
+- With notification access, only media notifications are kept.
+- Audio is analyzed on your device and is never uploaded.
+
+## 🙏 Credits
+
+Lyrics from [LRCLIB](https://lrclib.net). Song details from Apple's iTunes Search API.
