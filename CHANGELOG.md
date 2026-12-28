@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4
+
+### New
+
+- A new **Typing** setting types lyrics letter by letter, paced to each word as it is sung. Word by word stays the default.
+
 ## 1.3
 
 ### New

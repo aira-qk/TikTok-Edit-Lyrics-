@@ -87,6 +87,7 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md) and on the [Rele
 |---|---|
 | Lyrics −0.1s / +0.1s | Sync for this song |
 | Theme | Auto, Midnight, Sunset, Matrix, Ice |
+| Typing | Word by word, or letter by letter |
 | Effects / Immersive | Particles and flashes / mood camera |
 | Screen | Auto, tall or wide |
 
