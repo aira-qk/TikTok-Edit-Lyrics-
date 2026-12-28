@@ -147,6 +147,38 @@ public class SyncTest {
     }
 
     @Test
+    public void lettersAreTypedOneByOneWhileTheWordIsSung() {
+        List<String> words = Arrays.asList("Counting", " every", " window", " tonight");
+        List<Float> at = Arrays.asList(1f, 1.5f, 2f, 2.5f);
+        List<Float> on = new ArrayList<Float>(), spans = new ArrayList<Float>();
+        Song.spell(words, at, 3.5f, 0.3f, on, spans);
+        for (int n = 0; n < 40; n++) {
+            List<Float> letters = new ArrayList<Float>();
+            for (Wrap.Row row : Wrap.layout(words, on, spans, n, 0.5f))
+                for (int i = row.from; i < row.to; i++)
+                    if (row.text.charAt(i) != ' ') letters.add(row.times.get(i));
+            int from = 0;
+            for (int i = 0; i < words.size(); i++) {
+                String at0 = words.get(i) + " #" + n;
+                int end = from + words.get(i).trim().length();
+                assertEquals(at0, at.get(i), letters.get(from), Song.EARLY + 0.01f);
+                for (int k = from + 1; k < end; k++)
+                    assertTrue(at0, letters.get(k) > letters.get(k - 1));
+                assertTrue(at0, letters.get(end - 1) < (i + 1 < words.size() ? at.get(i + 1) : 3.5f));
+                from = end;
+            }
+        }
+    }
+
+    @Test
+    public void wordsUnderOneStampAreStillTypedInTurn() {
+        List<Float> on = new ArrayList<Float>(), spans = new ArrayList<Float>();
+        Song.spell(Arrays.asList("hold", " on"), Arrays.asList(1f, 1f), 2f, 0.4f, on, spans);
+        assertTrue(on.get(1) >= on.get(0) + spans.get(0));
+        assertTrue(on.get(1) + spans.get(1) < 2f);
+    }
+
+    @Test
     public void fillerIsLeftOutRatherThanFlashedIn() {
         String[] block = {"let x = 1;"};
         assertNull(Rust.typing(block, 0, 12 * 0.015f));

@@ -64,6 +64,7 @@ public class LyricView extends View {
     private final Matrix page = new Matrix(); // the camera's view of the plane the code lies on
     boolean hud; // frame rate meter
     boolean clean; // effects off: pure black without particles or flashes; bloom, scanlines and colours stay
+    boolean letters; // lyrics are typed a letter at a time, following the word being sung
     private long lastFrame;
     private float frameSum, worst, scrubAt = -1;
     private int frames;
@@ -534,6 +535,13 @@ public class LyricView extends View {
             shown.fill(this, player.getDuration() / 1000f);
         }
         restart();
+    }
+
+    /** Letter by letter or word by word. The song's page is rewritten where it stands. */
+    void typing(boolean letters) {
+        this.letters = letters;
+        if (song != null) song.fill(this, length);
+        invalidate();
     }
 
     float width(Line l, int n) {

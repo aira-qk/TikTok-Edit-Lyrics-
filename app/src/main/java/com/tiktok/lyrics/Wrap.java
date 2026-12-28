@@ -83,6 +83,48 @@ final class Wrap {
         }
     }
 
+    private static final float SLOWEST = 0.14f; // most seconds between two letters typed one by one
+
+    /**
+     * Appends s letter by letter over the span it is sung in. A vowel is held before the next
+     * letter, as a voice holds it; punctuation and marks take no time of their own.
+     */
+    private static void spell(Row row, float[] clock, String s, float at, float span) {
+        float total = 0, last = 0; // how long all the letters are held, and the last one
+        int letters = 0;
+        for (int i = 0; i < s.length(); i++) {
+            float held = hold(s.charAt(i));
+            if (held == 0) continue;
+            total += held;
+            last = held;
+            letters++;
+        }
+        span = Math.min(span, SLOWEST * Math.max(0, letters - 1));
+        float before = 0, t = at;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!joins(c) && total > last) t = at + span * Math.min(1, before / (total - last));
+            before += hold(c);
+            clock[0] = Math.max(clock[0], t);
+            row.text.append(c);
+            row.times.add(clock[0]);
+        }
+    }
+
+    private static float hold(char c) {
+        if (joins(c) || !Character.isLetterOrDigit(c)) return 0;
+        String vowels = "aeiouy\u00e0\u00e1\u00e2\u00e4\u00e8\u00e9\u00ea\u00eb\u00ec\u00ed\u00ee\u00ef"
+                + "\u00f2\u00f3\u00f4\u00f6\u00f9\u00fa\u00fb\u00fc";
+        return vowels.indexOf(Character.toLowerCase(c)) >= 0 ? 2 : 1;
+    }
+
+    /** The second half of a character, or a mark on the one before: the two show together. */
+    private static boolean joins(char c) {
+        int type = Character.getType(c);
+        return Character.isLowSurrogate(c) || type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK || type == Character.ENCLOSING_MARK;
+    }
+
     /** Levels 1 2 3 4 3 2 1 ..., so a very long line steps in and then back out. */
     private static String indent(int k, int step) {
         int d = k % 6;
@@ -91,7 +133,8 @@ final class Wrap {
 
     /** Types one row holding words [i0, i1): pad, lead, the words, tail. Nothing before earliest. */
     private static void row(ArrayList<Row> rows, float[] clock, List<String> w, List<Float> at,
-                            int i0, int i1, float earliest, String pad, String lead, String tail) {
+                            List<Float> spans, int i0, int i1, float earliest, String pad, String lead,
+                            String tail) {
         Row row = new Row();
         rows.add(row);
         float begin = Math.max(clock[0], earliest);
@@ -102,6 +145,10 @@ final class Wrap {
         row.last = i1 - 1;
         for (int i = i0; i < i1; i++) {
             String s = i == i0 ? w.get(i).trim() : w.get(i);
+            if (spans != null) {
+                spell(row, clock, s, at.get(i), spans.get(i));
+                continue;
+            }
             float next = i + 1 < w.size() ? at.get(i + 1) : at.get(i) + 0.4f;
             // a word is up well before the next is sung, so the screen doesn't trail the voice
             type(row, clock, s, at.get(i),
@@ -116,8 +163,14 @@ final class Wrap {
     /**
      * w: words, each carrying its leading space. at: when each is sung. n: statement number
      * (also the random seed, so a song wraps the same way every replay). start: first keystroke.
+     * Each word is typed in a quick burst as it is sung.
      */
     static ArrayList<Row> layout(List<String> w, List<Float> at, int n, float start) {
+        return layout(w, at, null, n, start);
+    }
+
+    /** With spans, each word's letters are typed one by one over its span; see Song.spell. */
+    static ArrayList<Row> layout(List<String> w, List<Float> at, List<Float> spans, int n, float start) {
         Random r = new Random(n * 2654435761L + 7);
         ArrayList<Row> rows = new ArrayList<Row>();
         float[] clock = {start};
@@ -129,7 +182,8 @@ final class Wrap {
             String lead = around[0] + (Rust.safe(name).equals(name) ? "" : "_"); // _break(), _24()
             type(row, clock, lead, start, Math.max(0, at.get(0) - start) / (lead.length() + 1));
             row.from = row.text.length();
-            type(row, clock, name, at.get(0), Math.min(0.04f, 0.25f / name.length()));
+            if (spans == null) type(row, clock, name, at.get(0), Math.min(0.04f, 0.25f / name.length()));
+            else spell(row, clock, name, at.get(0), spans.get(0));
             row.to = row.text.length();
             row.first = row.last = 0;
             type(row, clock, around[1], clock[0] + 0.08f, 0.012f);
@@ -162,14 +216,14 @@ final class Wrap {
                     {"lyrics.push(\"", "\".into());"}, {"tx.send(\"", "\")?;"},
                     {"write!(out, \"", "\")?;"}, {"assert_eq!(" + tag + ", \"", "\");"}};
             String[] open = around[r.nextInt(width > 18 ? 4 : around.length)];
-            row(rows, clock, w, at, 0, w.size(), start, "", open[0], open[1]);
+            row(rows, clock, w, at, spans, 0, w.size(), start, "", open[0], open[1]);
         } else if (width <= DEEP || r.nextInt(4) > 0) { // two statements, flush with each other
             int half = middle(w);
             String[] then = {"print!(\"{" + tag + "} ", "say(" + tag + ", \"", "shout(&" + tag + ", \"",
                     "println!(\"{" + tag + "} "};
-            row(rows, clock, w, at, 0, half, start, "", "let " + tag + " = \"", "\";");
-            row(rows, clock, w, at, half, w.size(), at.get(half) - 0.14f, "", then[r.nextInt(then.length)],
-                    "\");");
+            row(rows, clock, w, at, spans, 0, half, start, "", "let " + tag + " = \"", "\";");
+            row(rows, clock, w, at, spans, half, w.size(), at.get(half) - 0.14f, "",
+                    then[r.nextInt(then.length)], "\");");
         } else { // only now and then does a long line step in
             ArrayList<Integer> b = breaks(w, r);
             boolean chain = r.nextBoolean();
@@ -189,10 +243,12 @@ final class Wrap {
                 float soon = at.get(i0) - (k == 0 ? 0.06f : 0.14f);
                 boolean end = i1 == w.size();
                 if (chain) // name("...") followed by .and("...") rows that step in
-                    row(rows, clock, w, at, i0, i1, k == 0 ? start : soon, k == 0 ? "" : indent(k - 1, step),
+                    row(rows, clock, w, at, spans, i0, i1, k == 0 ? start : soon,
+                            k == 0 ? "" : indent(k - 1, step),
                             k == 0 ? name + "(\"" : ".and(\"", end ? "\");" : "\")");
                 else
-                    row(rows, clock, w, at, i0, i1, soon, indent(k, step), "\"", end ? open[1] : "\",");
+                    row(rows, clock, w, at, spans, i0, i1, soon, indent(k, step), "\"",
+                            end ? open[1] : "\",");
             }
         }
         return rows;

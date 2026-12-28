@@ -133,6 +133,7 @@ public class MainActivity extends Activity {
         };
 
         view.clean = getPreferences(MODE_PRIVATE).getBoolean("clean", false);
+        view.letters = getPreferences(MODE_PRIVATE).getBoolean("letters", false);
         view.immersive = getPreferences(MODE_PRIVATE).getBoolean("immersive", true);
         turn = getPreferences(MODE_PRIVATE).getInt("turn", 0);
         setRequestedOrientation(SIDES[turn]);
@@ -639,6 +640,10 @@ public class MainActivity extends Activity {
                 : songLook.name.length() > 0 ? "Auto \u00b7 " + songLook.name : "Auto";
     }
 
+    private String typingName() {
+        return view.letters ? "Letter by letter" : "Word by word";
+    }
+
     private String offsetText() {
         return String.format(Locale.US, view.offset == 0 ? "%.1fs" : "%+.1fs", view.offset);
     }
@@ -662,6 +667,13 @@ public class MainActivity extends Activity {
                 getPreferences(MODE_PRIVATE).edit().putInt("look", mode).apply();
                 dress();
                 value.setText(themeName());
+            }
+        });
+        s.option("Typing", typingName(), new Sheet.Pick() {
+            public void picked(TextView value) {
+                view.typing(!view.letters);
+                getPreferences(MODE_PRIVATE).edit().putBoolean("letters", view.letters).apply();
+                value.setText(typingName());
             }
         });
         s.option("Effects", onOff(!view.clean), new Sheet.Pick() {

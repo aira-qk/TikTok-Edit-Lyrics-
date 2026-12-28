@@ -465,6 +465,35 @@ final class Song {
 
     private static boolean cjk(char c) { return c >= 0x3040 && c <= 0x9fff; }
 
+    /** How far ahead of the voice a word typed letter by letter starts: one letter isn't read yet. */
+    static final float EARLY = 0.05f;
+
+    /**
+     * Times for typing letter by letter: puts when each word starts into on, and into spans how long
+     * its letters take. t is when each word is sung, said when the voice is done with the last one.
+     */
+    static void spell(List<String> w, List<Float> t, float said, float pace,
+                      List<Float> on, List<Float> spans) {
+        float free = 0; // when the word before is all typed
+        for (int i = 0, j; i < w.size(); i = j) {
+            float all = 0;
+            // words that came under one stamp share its time
+            for (j = i; j < w.size() && t.get(j).equals(t.get(i)); j++) all += weight(w.get(j));
+            float next = j < w.size() ? t.get(j) : said;
+            // time well beyond the length of the words is a pause, not singing
+            float sung = Math.max(0, Math.min(next - t.get(i), pace * all * 1.25f + 0.1f));
+            float at = t.get(i);
+            for (int k = i; k < j; k++) {
+                float share = sung * weight(w.get(k)) / all;
+                float begin = Math.max(free, at - EARLY);
+                on.add(begin);
+                spans.add(0.8f * share); // all there a little before the voice moves on
+                free = begin + 0.8f * share;
+                at += share;
+            }
+        }
+    }
+
     private static String id(String s) {
         String r = s.trim().toLowerCase(Locale.US).replaceAll("['\u2019]", "")
                 .replaceAll("[^\\p{L}\\p{M}\\p{N}]+", "_").replaceAll("^_+|_+$", "");
@@ -506,6 +535,7 @@ final class Song {
             ArrayList<Float> t = new ArrayList<Float>();
             float after = i + 1 < rows.size() ? rows.get(i + 1).at : duration;
             float quiet = words(rows.get(i), after, pace, w, t);
+            float said = quiet; // the voice's own end, before a break is read into it
             int n = w.size();
             if (n == 0) continue;
             // an empty stamped line marks the real end; guessed timing never counts as a break
@@ -515,7 +545,13 @@ final class Song {
             boolean opens = head == null || mood != head.mood || size >= 6;
             float t0 = t.get(0), lead = Math.max(0.15f, Math.min(0.7f, t0 - prev - 0.05f));
             // one sung line becomes several short, indented rows
-            ArrayList<Wrap.Row> wrapped = Wrap.layout(w, t, count, t0 - lead);
+            List<Float> on = t, spans = null;
+            if (v.letters) { // each word's letters are spread over the time it is sung
+                on = new ArrayList<Float>();
+                spans = new ArrayList<Float>();
+                spell(w, t, said, pace, on, spans);
+            }
+            ArrayList<Wrap.Row> wrapped = Wrap.layout(w, on, spans, count, t0 - lead);
             Wrap.Row tail = wrapped.get(wrapped.size() - 1);
             float key = wrapped.get(0).times.get(0); // its first keystroke
             // the real code above it counts as the same statement, as far as the camera knows
