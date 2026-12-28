@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5
+
+### New
+
+- **Music video** (off by default): the song's video plays muted behind the code. It uses your own link first, then a matching video on your phone, then YouTube (searched with your own free API key, or found through TheAudioDB).
+- **Video for this song** takes a YouTube link, and **Video intro** and **Video sync** line the picture up. All are remembered per song.
+- Scenes that aren't music are skipped in YouTube videos, using SponsorBlock data.
+- **CRT video screen** shows the video on a picture tube on wide screens. The curved glass needs Android 13 or newer.
+- **Card behind lyrics** (on by default): a see-through dark panel under the code.
+- **Word-follow camera** (off by default): leans toward the word or phrase being sung.
+
+### Changed
+
+- Black cinema bars are left off and the vignette is lighter while a video shows.
+- Turning Music video on asks for access to your videos. If you refuse, only online videos are used.
+
 ## 1.4
 
 ### New

@@ -44,6 +44,7 @@ java = ["src/test/java", "src/test/kotlin"]
 resources = ["src/test/resources"]
 
 [dependencies]
+implementation = ["androidx.webkit:webkit:1.18.0"]
 testImplementation = ["junit:junit:4.13.2"]
 
 [android]
@@ -52,8 +53,8 @@ compileSdk = 36
 minSdk = 26
 targetSdk = 36
 manifest = "src/main/AndroidManifest.xml"
-versionCode = 5
-versionName = "1.4"
+versionCode = 6
+versionName = "1.5"
 isApplication = true
 manifestPlaceholders = []
 buildConfigFields = []

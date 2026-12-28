@@ -81,7 +81,20 @@ public class LyricView extends View {
     private String styledFor; // the genre rig.style was picked for
     private boolean toldDeaf;
     boolean immersive = true; // the song's feeling drives the camera and light
+    boolean wordCam; // the camera also leans gently toward the word or phrase being sung
+    MusicVideo video; // the song's music video, which plays behind the page
+    // how much the background covers a music video: higher keeps the video fainter
+    private static final int VEIL = 0xA6;
     private float band; // the current-row highlight, gliding after the row
+    private final float[] panel = new float[8]; // the video screen's corners, in view pixels
+    private final android.graphics.Path around = new android.graphics.Path();
+    boolean crt; // the video is shown on the face of a picture tube
+    private final Matrix tube = new Matrix(); // puts a -1..1 square on the video's screen
+    private final android.graphics.Path face = new android.graphics.Path();
+    boolean card = true; // a see-through dark panel under the code, so the words stand out
+    private static final int CARD = 0x66000000; // its colour: a higher first pair is darker
+    private static final float CARD_LEFT = 28, CARD_MARGIN = 44; // its near edge, and the room past the longest row
+    private float cardRight = -1, cardBottom; // its far edges, gliding; negative: place it at once
     Gear gear; // shows the progress as a ring
     private int feeling;
     private String feltGenre;
@@ -551,9 +564,7 @@ public class LyricView extends View {
 
     /** Gives the lights this frame's sound, to be read in the manner of the genre. */
     private void listen() {
-        // a followed player pauses on its own side, which pausedAt never sees
-        boolean playing = state != null
-                ? state.getState() == android.media.session.PlaybackState.STATE_PLAYING : pausedAt < 0;
+        boolean playing = playing();
         // another app's music is only in the phone's whole output, a picked file has its own session
         rig.heard = ear.hear(state != null ? 0 : player != null ? player.getAudioSessionId() : -1, playing);
         if (!Emotion.genre.equals(styledFor)) rig.style = Beat.style(styledFor = Emotion.genre);
@@ -687,6 +698,25 @@ public class LyricView extends View {
         return new float[]{x, y, z, column, rest};
     }
 
+    // how far the word camera leans toward the words, how much closer it comes, and how many
+    // seconds of singing it frames together, so that quick words move it as one phrase
+    private static final float LEAN = 0.6f, CLOSER = 0.18f, PHRASE = 0.9f;
+
+    /** The word camera's {x, zoom} on top of target()'s goal. The zoom holds between words. */
+    private float[] wordShot(Line l, float t, float[] goal) {
+        if (!wordCam || t < typed.get(0).start) return new float[2]; // the intro keeps its own framing
+        float near = 1 - goal[4]; // a real break in the song belongs to the wide shot
+        int n = l.count(t), end = l.to > l.from ? Math.min(l.to, l.text.length()) : l.text.length();
+        if (l.extra || n <= l.from || end <= l.from) return new float[]{0, CLOSER * near};
+        int b = Math.min(n, end), a = b - 1;
+        while (a > l.from && l.times.get(a - 1) > t - PHRASE) a--;
+        // out to whole words; the limit is for scripts written without spaces
+        for (int i = 0; i < 12 && a > l.from && l.text.charAt(a - 1) != ' '; i++) a--;
+        for (int i = 0; i < 12 && b < end && l.text.charAt(b) != ' '; i++) b++;
+        float middle = X + l.pad + (width(l, a) + width(l, b)) / 2;
+        return new float[]{(middle - goal[0]) * LEAN * near, CLOSER * near};
+    }
+
     /**
      * Called before a page is written. The same song with the same words (or one more line heard
      * live) is rewritten in place and gets the old rows back for keep(); anything else dissolves in.
@@ -728,7 +758,57 @@ public class LyricView extends View {
         if (cut) rig.cut();
         unfelt = true;
         band = -10 * RH;
+        cardRight = -1;
         invalidate();
+    }
+
+    /** A row that isn't written yet at this moment. */
+    private static boolean ahead(Line l, float t, Line act) {
+        return t < l.start || l.start < 0 && l.row > act.row;
+    }
+
+    /** How far right a row reaches once it is written out. */
+    private float reach(Line l) {
+        if (l.close) return X + CW;
+        p.setTextSize(40);
+        if (l.note != null) return X + p.measureText(l.note);
+        if (l.header) return X + (l.sig.length() + l.fn.length() + l.type.length() - 4) * CW;
+        float end = X + l.pad + width(l, l.text.length());
+        if (l.last && l.stmt % 3 == 0) end += (l.chip.length() + 2) * CW + 24; // the tag after a sung row
+        return end;
+    }
+
+    /**
+     * Draws the card on the code's plane: from the tabs down to the last written row on screen, and
+     * as wide as the longest one. True while its edges are still moving.
+     */
+    private boolean drawCard(Canvas c, float t, float o, float head, float low, Line act) {
+        // the tabs and credits are the narrowest it gets
+        float right = Math.max(182 + (file.length() + 2 + handle.length()) * 15.6f,
+                70 + credits.length() * 13.2f);
+        float bottom = head + 130;
+        for (Line l : rows) {
+            float y = 190 + l.row * RH;
+            if (o == 0 && ahead(l, t, act) || y < head + 150 || y > low) continue;
+            right = Math.max(right, reach(l));
+            bottom = Math.max(bottom, y);
+        }
+        if (o > 0) bottom = Math.max(bottom, 190 + rows.size() * RH + 86 + term.size() * 36); // terminal
+        float k = cardRight < 0 || pausedAt >= 0 ? 1 : 1 - (float) Math.exp(-8 * rig.dt);
+        cardRight += (right - cardRight) * k;
+        cardBottom += (bottom - cardBottom) * k;
+        p.setColor(CARD);
+        if (card) c.drawRoundRect(CARD_LEFT, head - 64, cardRight + CARD_MARGIN, cardBottom + 96, 32, 32, p);
+        return Math.abs(right - cardRight) > 1 || Math.abs(bottom - cardBottom) > 1;
+    }
+
+    /**
+     * Where the video's screen lies. It goes by the view and the video's shape alone, so neither a new
+     * line nor the camera moves or resizes it.
+     */
+    private void place() {
+        System.arraycopy(VideoFrame.corners(getWidth(), getHeight(), video.aspect(), crt), 0, panel, 0, 8);
+        tube.setPolyToPoly(new float[]{-1, -1, 1, -1, 1, 1, -1, 1}, 0, panel, 0, 4);
     }
 
     private void dissolve(Canvas c) {
@@ -745,6 +825,23 @@ public class LyricView extends View {
         c.drawBitmap(ghost, null, whole, veil);
     }
 
+    /** The picture tube is only worn sideways: an upright screen goes to the video whole. */
+    private boolean tubed() {
+        return crt && getWidth() > getHeight();
+    }
+
+    // a followed player pauses on its own side, which pausedAt never sees
+    private boolean playing() {
+        return state != null
+                ? state.getState() == android.media.session.PlaybackState.STATE_PLAYING : pausedAt < 0;
+    }
+
+    /** How large one unit of the 1080 x 1920 page is on this screen. */
+    private float fit() {
+        return getWidth() > getHeight() ? getHeight() / 1080f
+                : Math.min(getWidth() / 1080f, getHeight() / 1920f);
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         float t = now() + offset + LEAD;
@@ -752,13 +849,38 @@ public class LyricView extends View {
         painted = true;
         drawn = t;
         dissolve(c);
+        if (video != null) { // it keeps the song's own time, and holds still while the camera moves
+            video.sync(song, now(), held < 0 && playing());
+            video.lay(panel, tubed() ? tube : null);
+        }
     }
 
     private void paint(Canvas c, float t) {
         boolean fading = fade();
-        c.drawColor(0xFF000000 | (clean ? 0 : Rig.THEME[Look.BACK]));
+        // over a video the background turns into a veil, so the words stay in front
+        // with the card on, the video shows through more, since the card already shades the words
+        if (video != null) place();
+        boolean filmed = video != null && video.showing(), tubed = tubed();
+        int cover = filmed ? (card ? 0x66 : VEIL) : 0xFF;
+        c.drawColor(cover << 24 | (clean ? 0 : Rig.THEME[Look.BACK]));
+        if (filmed) { // nothing of the video shows outside its screen
+            if (tubed) Crt.outline(face, tube);
+            else {
+                face.rewind();
+                face.moveTo(panel[0], panel[1]);
+                for (int i = 2; i < 8; i += 2) face.lineTo(panel[i], panel[i + 1]);
+                face.close();
+            }
+            around.rewind();
+            around.setFillType(android.graphics.Path.FillType.EVEN_ODD);
+            around.addRect(0, 0, getWidth(), getHeight(), android.graphics.Path.Direction.CW);
+            around.addPath(face);
+            p.setColor(0xFF000000 | (clean ? 0 : Rig.THEME[Look.BACK]));
+            c.drawPath(around, p);
+            if (tubed) Crt.glass(c, face, tube, fit());
+        }
         boolean wide = getWidth() > getHeight();
-        float fit = wide ? getHeight() / 1080f : Math.min(getWidth() / 1080f, getHeight() / 1920f);
+        float fit = fit();
         cache.density = Math.max(1.2f, Math.min(3, fit * 2));
         long frame = System.nanoTime();
         float ms = (frame - lastFrame) / 1e6f;
@@ -782,7 +904,8 @@ public class LyricView extends View {
 
         Line act = active(t);
         listen();
-        rig.update(target(t), t, act);
+        float[] goal = target(t);
+        rig.update(goal, t, act);
         if (unfelt || !Emotion.genre.equals(feltGenre)) { // once a page, so a new line can't change it
             unfelt = false;
             feltGenre = Emotion.genre;
@@ -790,6 +913,8 @@ public class LyricView extends View {
         }
         rig.caption = immersive ? Emotion.FEEL[feeling] : null;
         rig.act(immersive ? Emotion.camera(feeling, act, t) : new float[6]);
+        float[] shot = wordShot(act, t, goal);
+        rig.follow(shot[0], shot[1]);
         Line fin = typed.get(typed.size() - 1);
         // the closing overview waits for the voice to finish, but starts early enough to be seen
         float from = Math.max(fin.end + 0.5f, Math.min(fin.quiet + 1, length - 3.5f));
@@ -814,6 +939,7 @@ public class LyricView extends View {
         c.concat(page);
         // the header stays in view while long songs scroll
         float head = Math.max(0, oy - (wide ? 655 : 1920 * 0.56f) / z + 30);
+        boolean sliding = card && drawCard(c, t, o, head, oy + 1500 / z, act); // under all the code
 
         // tabs, credits, breadcrumb
         c.save();
@@ -839,13 +965,15 @@ public class LyricView extends View {
         else band += (row - band) * Math.min(1, rig.dt * 14);
         if (o < 1 && t >= act.start) {
             p.setColor((int) (38 * (1 - o)) << 24 | Rig.THEME[act.mood]);
-            c.drawRect(-2000, band - 48, 3000, band + 22, p);
+            // as long as the card under the code; with the card off it runs past both sides of the screen
+            float left = card ? CARD_LEFT : -2000, right = card ? cardRight + CARD_MARGIN : 3000;
+            c.drawRect(left, band - 48, right, band + 22, p);
         }
         float glide = 1 - (float) Math.exp(-8 * rig.dt);
-        boolean settling = false;
+        boolean settling = sliding;
         for (Line l : rows) {
             float y = 190 + l.row * RH;
-            if (o == 0 && (t < l.start || l.start < 0 && l.row > act.row)) {
+            if (o == 0 && ahead(l, t, act)) {
                 l.bright = -1; // not there yet; it comes in fresh
                 continue;
             }
@@ -945,7 +1073,8 @@ public class LyricView extends View {
         if (o > 0) terminal(c, 190 + rows.size() * RH + 30, (int) (255 * o));
         c.restore();
 
-        rig.effects(c, p, getWidth(), getHeight(), t, act, clean);
+        // black bars would cover part of a music video, so they are left off while one shows
+        rig.effects(c, p, getWidth(), getHeight(), t, act, clean, !filmed);
         // scanlines on the code's own plane, so they tilt, roll, zoom and scroll with the camera
         c.save();
         c.translate((getWidth() - 1080 * fit) / 2, (getHeight() - 1920 * fit) / 2);
@@ -954,10 +1083,10 @@ public class LyricView extends View {
         Fx.scanlines(c, ox, oy, 1.5f * (float) Math.hypot(getWidth(), getHeight()) / (fit * z), clean);
         c.restore();
         if (!clean) Fx.ambient(c, p, getWidth(), getHeight(), rig.effect, Rig.THEME, act.mood, rig.kick);
-        if (immersive && !clean) Emotion.front(c, p, feeling, getWidth(), getHeight(), rig.kick);
+        if (immersive && !clean) Emotion.front(c, p, feeling, getWidth(), getHeight(), rig.kick, !filmed);
         // vignette and fades
         p.setShader(vignette);
-        p.setColor(0xFF000000); // the paint's alpha sets the vignette's strength
+        p.setColor(filmed ? 0x55000000 : 0xFF000000); // the alpha sets its strength: light over a video
         c.drawRect(0, 0, getWidth(), getHeight(), p);
         p.setShader(null);
         // progress: a ring on the gear and a bar along the bottom, which fade in and out together

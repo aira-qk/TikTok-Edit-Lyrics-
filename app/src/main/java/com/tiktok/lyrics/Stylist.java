@@ -165,7 +165,7 @@ final class Stylist {
         return found;
     }
 
-    private static byte[] get(String url) throws IOException {
+    static byte[] get(String url) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setRequestProperty("User-Agent", "LyricsCodeApp/1.0");
         h.setConnectTimeout(6000);

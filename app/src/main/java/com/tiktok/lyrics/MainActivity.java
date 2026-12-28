@@ -28,6 +28,8 @@ import org.json.*;
 
 public class MainActivity extends Activity {
     private LyricView view;
+    private MusicVideo video;
+    private YouTubeVideo online;
     private LinearLayout bar;
     private final ArrayList<Uri> list = new ArrayList<Uri>();
     private int index;
@@ -135,6 +137,18 @@ public class MainActivity extends Activity {
         view.clean = getPreferences(MODE_PRIVATE).getBoolean("clean", false);
         view.letters = getPreferences(MODE_PRIVATE).getBoolean("letters", false);
         view.immersive = getPreferences(MODE_PRIVATE).getBoolean("immersive", true);
+        view.wordCam = getPreferences(MODE_PRIVATE).getBoolean("wordcam", false);
+        view.card = getPreferences(MODE_PRIVATE).getBoolean("card", true);
+        view.crt = getPreferences(MODE_PRIVATE).getBoolean("crt", false);
+        online = new YouTubeVideo(this, new YouTubeVideo.Host() {
+            public void moved() { view.invalidate(); }
+            public void refused() { toast("YouTube won't play this video inside other apps"); }
+        });
+        video = new MusicVideo(this, online, new Runnable() {
+            public void run() { view.invalidate(); }
+        });
+        video.on = getPreferences(MODE_PRIVATE).getBoolean("video", false);
+        view.video = video;
         turn = getPreferences(MODE_PRIVATE).getInt("turn", 0);
         setRequestedOrientation(SIDES[turn]);
         bar = new LinearLayout(this);
@@ -163,6 +177,9 @@ public class MainActivity extends Activity {
         float dp = getResources().getDisplayMetrics().density;
         FrameLayout root = new FrameLayout(this);
         root.setClipChildren(false);
+        root.setBackgroundColor(0xFF000000); // what shows where the video doesn't reach
+        root.addView(video); // under the page
+        root.addView(online); // under the page too, for a video found online
         root.addView(view);
         root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         arrange();
@@ -294,7 +311,11 @@ public class MainActivity extends Activity {
             android.util.Log.w("Lyrics", impossible);
         }
         Sheet s = panel("Lyrics " + version);
-        s.note("Lyrics from LRCLIB. Song details from Apple's iTunes Search API.\n\n"
+        s.note("Lyrics from LRCLIB. Song details from Apple's iTunes Search API. Music videos "
+                + "play in YouTube's player, found through TheAudioDB or, with your key, YouTube API "
+                + "Services (youtube.com/t/terms, policies.google.com/privacy). Scenes that aren't music are "
+                + "skipped using SponsorBlock data (sponsor.ajay.app, CC BY-NC-SA 4.0), which is sent the "
+                + "video's ID.\n\n"
                 + "Song titles and artists are sent to those services. Audio is analyzed on "
                 + "this phone and never uploaded. Lyrics you import or tap out are saved by "
                 + "the app.");
@@ -469,6 +490,7 @@ public class MainActivity extends Activity {
             lookup++; // whatever is still being looked up is out of date
             onScreen = new Song();
             onScreen.title = current.title;
+            onScreen.seconds = current.seconds;
             if (current.artist.length() > 0) onScreen.artist = current.artist;
             found = lrc;
             foundLevel = MINE;
@@ -478,6 +500,7 @@ public class MainActivity extends Activity {
             Song song = new Song();
             song.title = view.song.title;
             song.artist = view.song.artist;
+            song.seconds = view.song.seconds;
             song.lyrics = lrc;
             song.fill(view, view.player.getDuration() / 1000f);
         }
@@ -645,11 +668,77 @@ public class MainActivity extends Activity {
     }
 
     private String offsetText() {
-        return String.format(Locale.US, view.offset == 0 ? "%.1fs" : "%+.1fs", view.offset);
+        return seconds(view.offset);
+    }
+
+    private static String seconds(float by) {
+        return String.format(Locale.US, by == 0 ? "%.1fs" : "%+.1fs", by);
     }
 
     private static String onOff(boolean on) {
         return on ? "On" : "Off";
+    }
+
+    private void musicVideo(boolean on) {
+        video.on = on;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("video", on).apply();
+        video.forget(); // turning it on again looks again
+        view.invalidate();
+    }
+
+    /** Android's name for seeing the phone's videos. */
+    private static String videoAccess() {
+        return android.os.Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO"
+                : "android.permission.READ_EXTERNAL_STORAGE";
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] asked, int[] got) {
+        super.onRequestPermissionsResult(code, asked, got);
+        if (code != 3) return;
+        musicVideo(true); // videos found online need no permission
+        if (got.length == 0 || got[0] != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            toast("Only searching online: the videos on this phone stay private");
+    }
+
+    private void askVideoLink() {
+        if (!haveSong() || view.song.title.equals("track")) {
+            toast("Open or play a song first");
+            return;
+        }
+        final Song song = view.song;
+        final EditText box = new EditText(this);
+        box.setHint("YouTube link, or empty to search");
+        box.setSingleLine();
+        new AlertDialog.Builder(this).setTitle("Video for this song").setView(box)
+                .setPositiveButton("Use", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        String link = box.getText().toString().trim();
+                        if (link.length() > 0 && AudioDb.videoId(link) == null) {
+                            toast("That isn't a YouTube video link");
+                            return;
+                        }
+                        video.pin(song, link);
+                        musicVideo(true);
+                    }
+                }).show();
+    }
+
+    private void askVideoKey() {
+        final EditText box = new EditText(this);
+        box.setHint("API key, or empty to remove it");
+        box.setSingleLine();
+        new AlertDialog.Builder(this).setTitle("YouTube search key")
+                .setMessage("Lets the app find videos for far more songs, 100 new ones a day. It's free: at "
+                        + "console.cloud.google.com make a project, enable YouTube Data API v3, then "
+                        + "Credentials, Create API key. Don't limit the key to Android apps.")
+                .setView(box)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        video.key(box.getText().toString());
+                        if (video.hasKey()) musicVideo(true);
+                    }
+                }).show();
     }
 
     private void settings() {
@@ -690,6 +779,66 @@ public class MainActivity extends Activity {
                 getPreferences(MODE_PRIVATE).edit().putBoolean("immersive", view.immersive).apply();
                 value.setText(onOff(view.immersive));
                 view.invalidate();
+            }
+        });
+        s.option("Word-follow camera", onOff(view.wordCam), new Sheet.Pick() {
+            public void picked(TextView value) {
+                view.wordCam = !view.wordCam;
+                getPreferences(MODE_PRIVATE).edit().putBoolean("wordcam", view.wordCam).apply();
+                value.setText(onOff(view.wordCam));
+                view.invalidate();
+            }
+        });
+        s.option("Card behind lyrics", onOff(view.card), new Sheet.Pick() {
+            public void picked(TextView value) {
+                view.card = !view.card;
+                getPreferences(MODE_PRIVATE).edit().putBoolean("card", view.card).apply();
+                value.setText(onOff(view.card));
+                view.invalidate();
+            }
+        });
+        s.option("Music video", onOff(video.on), new Sheet.Pick() {
+            public void picked(TextView value) {
+                if (!video.on && checkSelfPermission(videoAccess())
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    s.close(); // Android asks first
+                    requestPermissions(new String[]{videoAccess()}, 3);
+                    return;
+                }
+                musicVideo(!video.on);
+                value.setText(onOff(video.on));
+            }
+        });
+        s.stepper("Video intro", "+ if the video is still on its opening", seconds(video.intro), new Sheet.Step() {
+            public String step(int by) {
+                video.nudge(by == 0 ? -video.intro : by * 5, 0);
+                return seconds(video.intro);
+            }
+        });
+        s.stepper("Video sync", "+ if the picture is late", seconds(video.shift), new Sheet.Step() {
+            public String step(int by) {
+                video.nudge(0, by == 0 ? -video.shift : by * 0.2f);
+                return seconds(video.shift);
+            }
+        });
+        s.option("CRT video screen", onOff(view.crt), new Sheet.Pick() {
+            public void picked(TextView value) {
+                view.crt = !view.crt;
+                getPreferences(MODE_PRIVATE).edit().putBoolean("crt", view.crt).apply();
+                value.setText(onOff(view.crt));
+                view.invalidate();
+            }
+        });
+        s.option("Video for this song", "\u203a", new Sheet.Pick() {
+            public void picked(TextView value) {
+                s.close();
+                askVideoLink();
+            }
+        });
+        s.option("YouTube search key", video.hasKey() ? "Set" : "None", new Sheet.Pick() {
+            public void picked(TextView value) {
+                s.close();
+                askVideoKey();
             }
         });
         s.option("Screen", TURNS[turn], new Sheet.Pick() {
@@ -906,6 +1055,7 @@ public class MainActivity extends Activity {
         final int mine = ++lookup;
         onScreen = new Song();
         onScreen.title = ask.title;
+        onScreen.seconds = ask.seconds; // the video is matched by length too
         if (ask.artist.length() > 0) onScreen.artist = ask.artist;
         String own = view.mine.load(ask.key);
         if (own != null) { // imported or tapped out: no need to ask anyone
@@ -1025,6 +1175,7 @@ public class MainActivity extends Activity {
         song.title = o.optString("trackName");
         song.artist = o.optString("artistName");
         song.lyrics = Lrclib.lyrics(o);
+        song.seconds = follow && current != null ? current.seconds : (float) o.optDouble("duration", 0);
         // a hand-picked result beats whatever is still being looked up, and is remembered
         String mineKey = songKey();
         if (mineKey != null) view.mine.forget(mineKey); // the newer choice wins
@@ -1086,6 +1237,9 @@ public class MainActivity extends Activity {
         stylist.close();
         view.loads++;
         view.release();
+        view.video = null; // a last frame mustn't start it again
+        video.forget();
+        online.close();
         super.onDestroy();
     }
 }

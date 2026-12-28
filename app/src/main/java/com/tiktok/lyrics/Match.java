@@ -131,6 +131,21 @@ final class Match {
         return (exact ? 40 : 10) + (by ? 40 : 0) + worth * 10 - (off < 0 ? 0 : Math.min(off, 60));
     }
 
+    /**
+     * How well a video file fits a song, judged by its name and length the way a lyrics record is;
+     * negative infinity means "not this song".
+     */
+    static double video(String title, String artist, float seconds, String file, double fileSeconds) {
+        String[] named = fromFileName(file); // reads "Artist - Title", but some put the title first
+        double best = Double.NEGATIVE_INFINITY;
+        for (String[] g : guesses(title, artist)) {
+            best = Math.max(best, score(g[0], g[1], seconds, named[0], named[1], fileSeconds, 0));
+            if (named[1].length() > 0)
+                best = Math.max(best, score(g[0], g[1], seconds, named[1], named[0], fileSeconds, 0));
+        }
+        return best;
+    }
+
     /** {title, artist} guessed from a file name such as "03. Artist - Title.mp3". */
     static String[] fromFileName(String name) {
         String n = name.replaceAll("\\.[A-Za-z0-9]{2,4}$", "").replaceAll("^\\d{1,3}\\s*[.)_-]\\s*", "")

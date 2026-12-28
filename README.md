@@ -47,6 +47,10 @@ Lyrics was made because of the edits going around on TikTok, where song lyrics a
 | 🎯 **Per-song sync** | Nudge the timing once and it's remembered |
 | 📋 **Queue and settings** | Jump around the queue; one panel for every option |
 | ✍️ **Your own lyrics** | Import a `.lrc` file or tap out the timings; kept per song and used first |
+| 🎬 **Music video** | The song's video plays muted behind the code, from your phone or YouTube |
+| 🪟 **Lyrics card** | A see-through panel under the code keeps the words readable |
+| 🔎 **Word-follow camera** | Optionally leans toward the words being sung |
+| 📺 **CRT video screen** | Shows the video on a picture tube on wide screens |
 
 ## 📱 Music players
 
@@ -90,6 +94,13 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md) and on the [Rele
 | Typing | Word by word, or letter by letter |
 | Effects / Immersive | Particles and flashes / mood camera |
 | Screen | Auto, tall or wide |
+| Word-follow camera | Camera leans toward the words being sung (off by default) |
+| Card behind lyrics | See-through dark panel under the code (on by default) |
+| Music video | Plays the song's video behind the code (off by default) |
+| Video intro / Video sync | Lines the video up with the song; remembered per song |
+| CRT video screen | Picture-tube look for the video on wide screens |
+| Video for this song | Paste a YouTube link, or leave empty to search |
+| YouTube search key | Your own free API key, to find more videos |
 
 ## 🎨 Make it yours
 
@@ -122,13 +133,13 @@ flowchart TD
 | Color and mood | `Look`, `Stylist`, `Emotion` |
 | Sound | `Ear`, `Beat` |
 | Other players | `Players`, `Listener` |
+| Music video | `MusicVideo`, `YouTubeVideo`, `YouTubeSearch`, `AudioDb`, `VideoSync`, `VideoFrame`, `Crt` |
 
 Run the unit tests with the **Test app** task.
 
 ## 🗺️ Ideas for later
 
 - [ ] Export 9:16 videos
-- [ ] "Share to" and "Open with" support
 - [ ] More code languages
 
 ## 🔒 Privacy
@@ -137,11 +148,15 @@ Run the unit tests with the **Test app** task.
 - With notification access, only media notifications are kept.
 - Audio is analyzed on your device and is never uploaded.
 - Lyrics you import or tap out are saved by the app and not sent to anyone.
+- With **Music video** on, the song title and artist are sent to [TheAudioDB](https://www.theaudiodb.com) and, if you added a key, to YouTube API Services. Videos play in YouTube's player under the [YouTube Terms of Service](https://www.youtube.com/t/terms) and [Google Privacy Policy](https://policies.google.com/privacy). The video's ID is sent to [SponsorBlock](https://sponsor.ajay.app).
+- Videos on your phone are searched on the device only. Your YouTube API key is saved in the app's settings and sent only to YouTube.
 
 ## 🙏 Credits
 
 **Main source: [Claude](https://claude.ai), by Anthropic.** This app would not have been built without Claude. Its creator has no coding knowledge and worked purely from imagination.
 
 Lyrics from [LRCLIB](https://lrclib.net). Song details from Apple's iTunes Search API.
+
+Music videos play in YouTube's player, found through [TheAudioDB](https://www.theaudiodb.com) or YouTube API Services. Non-music scenes are skipped using [SponsorBlock](https://sponsor.ajay.app) data (CC BY-NC-SA 4.0).
 
 Tested with [Mochy Music](https://github.com/realidkroo/mochy-music) by realidkroo, an open-source music player for Android.

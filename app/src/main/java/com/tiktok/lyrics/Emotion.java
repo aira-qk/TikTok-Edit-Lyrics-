@@ -105,7 +105,7 @@ final class Emotion {
     }
 
     /** In front: the feeling's own particles and cinema bars. */
-    static void front(Canvas c, Paint p, int e, float w, float h, float kick) {
+    static void front(Canvas c, Paint p, int e, float w, float h, float kick, boolean bars) {
         float u = Fx.seconds(), s = Math.min(w, h);
         int tint = TINT[e];
         p.setStrokeWidth(s * 0.004f);
@@ -131,6 +131,7 @@ final class Emotion {
             Fx.glow(c, 0, h / 2, w * 0.4f, h * 0.5f, tint, (int) (100 * kick));
             Fx.glow(c, w, h / 2, w * 0.4f, h * 0.5f, other, (int) (100 * kick));
         }
+        if (!bars) return;
         float bar = h * (w > h ? 0.07f : 0.045f);
         p.setColor(0xFF000000);
         c.drawRect(0, 0, w, bar, p);

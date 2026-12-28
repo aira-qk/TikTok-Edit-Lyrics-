@@ -19,8 +19,8 @@ final class Rig {
     private static final float LENS = 1100; // eye distance in 1080-wide units
 
     float x, y, z = 1.5f, roll, yaw, pitch = 7;
-    // x, y, zoom, roll, yaw, pitch; then the feeling's own move on the same six
-    private final float[] pos = {0, 0, 1.5f, 0, 0, 7, 0, 0, 0, 0, 0, 0}, vel = new float[12], soft = pos.clone();
+    // x, y, zoom, roll, yaw, pitch; then the feeling's own move on the same six; then the word camera's x and zoom
+    private final float[] pos = {0, 0, 1.5f, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0}, vel = new float[14], soft = pos.clone();
     private final Matrix lens = new Matrix();
     private final float[] m = new float[9];
     float energy, bridge, dt;
@@ -32,7 +32,7 @@ final class Rig {
     /** The next frame goes straight to its framing: the page under the camera has been replaced. */
     void cut() {
         cut = true;
-        for (int i = 6; i < 12; i++) pos[i] = vel[i] = soft[i] = 0; // the last song's feeling
+        for (int i = 6; i < pos.length; i++) pos[i] = vel[i] = soft[i] = 0; // the last song's feeling and words
     }
 
     /** Critically damped spring, sub-stepped. */
@@ -59,6 +59,14 @@ final class Rig {
         roll += pos[9];
         yaw += pos[10];
         pitch += pos[11];
+    }
+
+    /** Leans dx across toward the words being sung and comes closer by zoom; zeros ease it back out. */
+    void follow(float dx, float zoom) {
+        glide(12, dx, 10, dt); // loose enough to trail the voice instead of hopping word to word
+        glide(13, zoom, 5, dt);
+        x += pos[12];
+        z *= 1 + pos[13];
     }
 
     static float sin(float a) {
@@ -157,7 +165,7 @@ final class Rig {
     }
 
     /** With clean set, only the bloom around the sung line is drawn. Scanlines are LyricView's job. */
-    void effects(Canvas c, Paint p, float w, float h, float t, LyricView.Line l, boolean clean) {
+    void effects(Canvas c, Paint p, float w, float h, float t, LyricView.Line l, boolean clean, boolean bars) {
         float u = Fx.seconds(), since = t - l.sa;
         int color = THEME[l.mood];
         float ax = w * 0.5f, ay = h * 0.56f; // where the camera holds the current row
@@ -192,9 +200,11 @@ final class Rig {
         }
         if (bridge > 0.01f) {       // bridge: a deep wash, and a letterbox that slides in
             c.drawColor((int) (24 * bridge) << 24 | Look.mix(THEME[Look.GLOW], 0, 0.65f));
-            p.setColor(0xFF000000);
-            c.drawRect(0, 0, w, h * 0.09f * bridge, p);
-            c.drawRect(0, h * (1 - 0.09f * bridge), w, h, p);
+            if (bars) {
+                p.setColor(0xFF000000);
+                c.drawRect(0, 0, w, h * 0.09f * bridge, p);
+                c.drawRect(0, h * (1 - 0.09f * bridge), w, h, p);
+            }
         }
         p.setTextSize(Math.min(w, h) * 0.045f);
         if (effect == Look.NOTES && (l.mood == 0 || l.mood == 4)) // notes float up in verses, fall in the outro
